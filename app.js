@@ -10,6 +10,7 @@ let currentImageBase64 = null;
 let currentImageMimeType = null;
 let pipWindow = null;
 let chatHistory = [];
+let isPopupWebFullscreen = false;
 
 // Inisialisasi saat halaman dimuat
 document.addEventListener('DOMContentLoaded', () => {
@@ -17,18 +18,35 @@ document.addEventListener('DOMContentLoaded', () => {
   cekStatusKunci();
   muatPengaturan();
   muatRiwayatChat();
-  setupPasteImageListener();
+  setupPasteImageListener(document);
+  setupFullscreenListeners(document);
 });
+
+function getDoc() {
+  return pipWindow ? pipWindow.document : document;
+}
+
+function getWin() {
+  return pipWindow || window;
+}
+
+function refreshIcons(targetDoc = getDoc()) {
+  if (targetDoc && targetDoc.defaultView && targetDoc.defaultView.lucide) {
+    targetDoc.defaultView.lucide.createIcons();
+  } else if (typeof lucide !== 'undefined') {
+    lucide.createIcons();
+  }
+}
 
 // ==========================================
 // 0. GERBANG PASSWORD (SESSION STORAGE)
-// Menggunakan sessionStorage agar otomatis terhapus
-// saat tab atau browser ditutup!
 // ==========================================
 function cekStatusKunci() {
   const isUnlocked = sessionStorage.getItem(SESSION_AUTH_KEY) === 'true';
   const authGate = document.getElementById('auth-gate');
   const appContainer = document.getElementById('app-container');
+
+  if (!authGate || !appContainer) return;
 
   if (isUnlocked) {
     authGate.classList.add('hidden');
@@ -45,6 +63,8 @@ function verifikasiPassword(event) {
   event.preventDefault();
   const pwInput = document.getElementById('gate-password-input');
   const errMsg = document.getElementById('gate-error-msg');
+  if (!pwInput || !errMsg) return;
+
   const nilai = pwInput.value.trim();
 
   if (nilai === APP_PASSWORD_HASH) {
@@ -69,17 +89,18 @@ function kunciAplikasi() {
 // 1. MANAJEMEN TAB & PENGATURAN (BYOK)
 // ==========================================
 function switchTab(tabName) {
+  const doc = getDoc();
   const panels = ['ai', 'calc', 'settings'];
   panels.forEach(p => {
-    const el = getDoc().getElementById(`panel-${p}`);
+    const el = doc.getElementById(`panel-${p}`);
     if (el) el.classList.add('hidden');
   });
 
-  const activePanel = getDoc().getElementById(`panel-${tabName}`);
+  const activePanel = doc.getElementById(`panel-${tabName}`);
   if (activePanel) activePanel.classList.remove('hidden');
 
   ['ai', 'calc'].forEach(btn => {
-    const b = getDoc().getElementById(`tab-btn-${btn}`);
+    const b = doc.getElementById(`tab-btn-${btn}`);
     if (!b) return;
     if (btn === tabName) {
       b.classList.add('bg-slate-800', 'text-white');
@@ -91,16 +112,13 @@ function switchTab(tabName) {
   });
 }
 
-function getDoc() {
-  return pipWindow ? pipWindow.document : document;
-}
-
 function muatPengaturan() {
+  const doc = getDoc();
   const savedKey = localStorage.getItem('wgs_gemini_api_key') || '';
   const savedModel = localStorage.getItem('wgs_gemini_model') || 'gemini-2.5-flash';
 
-  const keyInput = getDoc().getElementById('api-key-input');
-  const modelSelect = getDoc().getElementById('model-select');
+  const keyInput = doc.getElementById('api-key-input');
+  const modelSelect = doc.getElementById('model-select');
   if (keyInput) keyInput.value = savedKey;
   if (modelSelect) modelSelect.value = savedModel;
 
@@ -108,34 +126,43 @@ function muatPengaturan() {
 }
 
 function simpanPengaturan() {
-  const keyInput = getDoc().getElementById('api-key-input').value.trim();
-  const modelSelect = getDoc().getElementById('model-select').value;
+  const doc = getDoc();
+  const keyInput = doc.getElementById('api-key-input');
+  const modelSelect = doc.getElementById('model-select');
+  if (!keyInput || !modelSelect) return;
 
-  if (!keyInput) {
+  const nilaiKey = keyInput.value.trim();
+  const nilaiModel = modelSelect.value;
+
+  if (!nilaiKey) {
     alert('Masukkan Gemini API Key terlebih dahulu.');
     return;
   }
 
-  localStorage.setItem('wgs_gemini_api_key', keyInput);
-  localStorage.setItem('wgs_gemini_model', modelSelect);
+  localStorage.setItem('wgs_gemini_api_key', nilaiKey);
+  localStorage.setItem('wgs_gemini_model', nilaiModel);
   updateStatusBadge(true);
   switchTab('ai');
 }
 
 function hapusApiKey() {
+  const doc = getDoc();
   localStorage.removeItem('wgs_gemini_api_key');
-  getDoc().getElementById('api-key-input').value = '';
+  const keyInput = doc.getElementById('api-key-input');
+  if (keyInput) keyInput.value = '';
   updateStatusBadge(false);
 }
 
 function toggleShowApiKey() {
   const input = getDoc().getElementById('api-key-input');
+  if (!input) return;
   input.type = input.type === 'password' ? 'text' : 'password';
 }
 
 function updateStatusBadge(isReady) {
-  const dot = getDoc().getElementById('status-dot');
-  const text = getDoc().getElementById('status-text');
+  const doc = getDoc();
+  const dot = doc.getElementById('status-dot');
+  const text = doc.getElementById('status-text');
   if (!dot || !text) return;
 
   if (isReady) {
@@ -148,12 +175,14 @@ function updateStatusBadge(isReady) {
 }
 
 // ==========================================
-// 2. MODE SPLIT WEB SOAL (OPTIMAL UNTUK SAFARI IPAD)
-// & MODE POP-UP MELAYANG (DESKTOP / FALLBACK SAFARI)
+// 2. MODE SPLIT WEB SOAL, POP-UP MELAYANG &
+//    WEB BROWSER + FULL SCREEN DI MODE POP-UP
 // ==========================================
 function toggleSplitWebSoal() {
   const splitPanel = document.getElementById('split-web-panel');
   const assistantPanel = document.getElementById('assistant-main-panel');
+  if (!splitPanel || !assistantPanel) return;
+
   const isHidden = splitPanel.classList.contains('hidden');
 
   if (isHidden) {
@@ -165,20 +194,185 @@ function toggleSplitWebSoal() {
   }
 }
 
+function normalisasiUrl(rawUrl) {
+  let url = (rawUrl || '').trim();
+  if (!url) return '';
+  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    url = 'https://' + url;
+  }
+  return url;
+}
+
 function muatUrlSoal() {
   const input = document.getElementById('soal-url-input');
   const iframe = document.getElementById('soal-iframe');
   const emptyState = document.getElementById('iframe-empty-state');
-  let url = input.value.trim();
+  if (!input || !iframe) return;
 
+  const url = normalisasiUrl(input.value);
   if (!url) return;
-  if (!url.startsWith('http://') && !url.startsWith('https://')) {
-    url = 'https://' + url;
-    input.value = url;
+
+  input.value = url;
+  iframe.src = url;
+  if (emptyState) emptyState.classList.add('hidden');
+}
+
+function togglePopupWebDrawer(forceOpen = null) {
+  const doc = getDoc();
+  const drawer = doc.getElementById('popup-web-drawer');
+  if (!drawer) return;
+
+  const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : drawer.classList.contains('hidden');
+  if (shouldOpen) {
+    drawer.classList.remove('hidden');
+    const urlInput = doc.getElementById('popup-web-url');
+    if (urlInput) urlInput.focus();
+  } else {
+    keluarPopupWebFullscreen();
+    drawer.classList.add('hidden');
+  }
+  refreshIcons(doc);
+}
+
+function muatWebDiPopup() {
+  const doc = getDoc();
+  const input = doc.getElementById('popup-web-url');
+  const iframe = doc.getElementById('popup-web-iframe');
+  const emptyState = doc.getElementById('popup-web-empty');
+  if (!input || !iframe) return;
+
+  const url = normalisasiUrl(input.value);
+  if (!url) return;
+
+  input.value = url;
+  iframe.src = url;
+  if (emptyState) emptyState.classList.add('hidden');
+}
+
+function bukaWebDiTabBaruPopup() {
+  const doc = getDoc();
+  const input = doc.getElementById('popup-web-url');
+  const iframe = doc.getElementById('popup-web-iframe');
+  const targetUrl = normalisasiUrl(input ? input.value : '') || (iframe && iframe.src !== 'about:blank' ? iframe.src : '');
+  if (!targetUrl) {
+    alert('Masukkan URL web terlebih dahulu.');
+    return;
+  }
+  window.open(targetUrl, '_blank', 'noopener,noreferrer');
+}
+
+function sinkronStatusTombolFullscreen() {
+  const doc = getDoc();
+  const stage = doc.getElementById('popup-web-stage');
+  const label = doc.getElementById('popup-fullscreen-label');
+  const icon = doc.getElementById('popup-fullscreen-icon');
+  const nativeFsEl = doc.fullscreenElement || doc.webkitFullscreenElement;
+  const active = Boolean(nativeFsEl) || isPopupWebFullscreen;
+
+  if (stage) {
+    if (active) {
+      stage.classList.add('fixed', 'inset-0', 'z-50', 'w-screen', 'h-screen', 'rounded-none');
+    } else {
+      stage.classList.remove('fixed', 'inset-0', 'z-50', 'w-screen', 'h-screen', 'rounded-none');
+    }
   }
 
-  iframe.src = url;
-  emptyState.classList.add('hidden');
+  if (label) {
+    label.textContent = active ? 'Keluar Full Screen' : 'Full Screen Web';
+  }
+  if (icon) {
+    icon.setAttribute('data-lucide', active ? 'minimize-2' : 'maximize-2');
+    refreshIcons(doc);
+  }
+}
+
+async function togglePopupWebFullscreen() {
+  const doc = getDoc();
+  const stage = doc.getElementById('popup-web-stage');
+  const drawer = doc.getElementById('popup-web-drawer');
+  if (!stage) return;
+
+  if (drawer && drawer.classList.contains('hidden')) {
+    drawer.classList.remove('hidden');
+  }
+
+  const nativeFsEl = doc.fullscreenElement || doc.webkitFullscreenElement;
+
+  if (nativeFsEl || isPopupWebFullscreen) {
+    try {
+      if (doc.exitFullscreen) {
+        await doc.exitFullscreen();
+      } else if (doc.webkitExitFullscreen) {
+        doc.webkitExitFullscreen();
+      }
+    } catch (_) {
+      // Abaikan jika tidak dalam native fullscreen
+    }
+    isPopupWebFullscreen = false;
+    sinkronStatusTombolFullscreen();
+    return;
+  }
+
+  try {
+    if (stage.requestFullscreen) {
+      await stage.requestFullscreen();
+      isPopupWebFullscreen = true;
+    } else if (stage.webkitRequestFullscreen) {
+      stage.webkitRequestFullscreen();
+      isPopupWebFullscreen = true;
+    } else {
+      isPopupWebFullscreen = true;
+    }
+  } catch (_) {
+    // Fallback ekspansi penuh di dalam jendela pop-up jika browser membatasi Fullscreen API
+    isPopupWebFullscreen = true;
+  }
+
+  sinkronStatusTombolFullscreen();
+}
+
+function keluarPopupWebFullscreen() {
+  const doc = getDoc();
+  const nativeFsEl = doc.fullscreenElement || doc.webkitFullscreenElement;
+  if (nativeFsEl) {
+    try {
+      if (doc.exitFullscreen) doc.exitFullscreen();
+      else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+    } catch (_) {
+      // Abaikan
+    }
+  }
+  isPopupWebFullscreen = false;
+  sinkronStatusTombolFullscreen();
+}
+
+function setupFullscreenListeners(targetDoc) {
+  if (!targetDoc) return;
+  const handler = () => {
+    const activeFs = targetDoc.fullscreenElement || targetDoc.webkitFullscreenElement;
+    if (!activeFs && isPopupWebFullscreen) {
+      isPopupWebFullscreen = false;
+    }
+    sinkronStatusTombolFullscreen();
+  };
+  targetDoc.addEventListener('fullscreenchange', handler);
+  targetDoc.addEventListener('webkitfullscreenchange', handler);
+}
+
+function sinkronVisibilitasKontrolPopup() {
+  const doc = getDoc();
+  const isInPip = Boolean(pipWindow);
+  const drawer = doc.getElementById('popup-web-drawer');
+  const webBtn = doc.getElementById('btn-popup-web');
+
+  if (webBtn) {
+    webBtn.classList.toggle('hidden', !isInPip);
+  }
+  if (!isInPip && drawer) {
+    keluarPopupWebFullscreen();
+    drawer.classList.add('hidden');
+  }
+  refreshIcons(doc);
 }
 
 async function toggleModeMelayang() {
@@ -187,12 +381,13 @@ async function toggleModeMelayang() {
     return;
   }
 
-  // Cek dukungan Document Picture-in-Picture (Didukung Chrome/Edge Desktop, TIDAK didukung Safari iPadOS)
   if (!('documentPictureInPicture' in window)) {
-    // Di Safari iPad: coba buka jendela baru, atau aktifkan Split Web Soal internal
-    const popupWin = window.open(window.location.href, 'WoiGimanaSihPopUp', 'width=420,height=680,resizable=yes');
+    const popupWin = window.open(
+      window.location.href,
+      'WoiGimanaSihPopUp',
+      'width=460,height=720,resizable=yes'
+    );
     if (!popupWin) {
-      // Jika pop-up diblokir Safari, otomatis buka Split Web Soal berdampingan
       toggleSplitWebSoal();
     }
     return;
@@ -200,19 +395,19 @@ async function toggleModeMelayang() {
 
   try {
     pipWindow = await window.documentPictureInPicture.requestWindow({
-      width: 410,
-      height: 640,
+      width: 460,
+      height: 700,
     });
 
     [...document.styleSheets].forEach((styleSheet) => {
       try {
         const cssRules = [...styleSheet.cssRules].map((rule) => rule.cssText).join('');
-        const style = document.createElement('style');
+        const style = pipWindow.document.createElement('style');
         style.textContent = cssRules;
         pipWindow.document.head.appendChild(style);
       } catch (e) {
         if (styleSheet.href) {
-          const link = document.createElement('link');
+          const link = pipWindow.document.createElement('link');
           link.rel = 'stylesheet';
           link.href = styleSheet.href;
           pipWindow.document.head.appendChild(link);
@@ -234,11 +429,15 @@ async function toggleModeMelayang() {
     document.getElementById('app-container').classList.add('hidden');
     document.getElementById('pip-placeholder').classList.remove('hidden');
 
+    sinkronVisibilitasKontrolPopup();
+    togglePopupWebDrawer(true);
+
     pipWindow.addEventListener('pagehide', () => {
       kembalikanKeTabUtama();
     });
 
     setupPasteImageListener(pipWindow.document);
+    setupFullscreenListeners(pipWindow.document);
 
   } catch (err) {
     console.error('Gagal membuka PiP:', err);
@@ -248,6 +447,7 @@ async function toggleModeMelayang() {
 
 function tutupModeMelayang() {
   if (pipWindow) {
+    keluarPopupWebFullscreen();
     pipWindow.close();
     kembalikanKeTabUtama();
   }
@@ -255,6 +455,7 @@ function tutupModeMelayang() {
 
 function kembalikanKeTabUtama() {
   if (!pipWindow) return;
+  keluarPopupWebFullscreen();
   const assistantPanel = pipWindow.document.getElementById('assistant-main-panel') || document.getElementById('assistant-main-panel');
   const workspaceGrid = document.getElementById('workspace-grid');
   if (assistantPanel && workspaceGrid) {
@@ -262,26 +463,34 @@ function kembalikanKeTabUtama() {
     assistantPanel.classList.remove('w-full', 'h-screen');
     workspaceGrid.append(assistantPanel);
   }
-  document.getElementById('pip-placeholder').classList.add('hidden');
-  document.getElementById('app-container').classList.remove('hidden');
+  const placeholder = document.getElementById('pip-placeholder');
+  const appContainer = document.getElementById('app-container');
+  if (placeholder) placeholder.classList.add('hidden');
+  if (appContainer) appContainer.classList.remove('hidden');
   pipWindow = null;
+  sinkronVisibilitasKontrolPopup();
 }
 
 // ==========================================
 // 3. UPLOAD & PASTE GAMBAR SOAL
 // ==========================================
 function handleImageUpload(event) {
-  const file = event.target.files[0];
+  const file = event.target.files && event.target.files[0];
   if (file) prosesFileGambar(file);
 }
 
 function setupPasteImageListener(targetDoc = document) {
+  if (!targetDoc || targetDoc._wgsPasteBound) return;
+  targetDoc._wgsPasteBound = true;
+
   targetDoc.addEventListener('paste', (event) => {
-    const items = (event.clipboardData || event.originalEvent.clipboardData).items;
-    for (let item of items) {
-      if (item.type.indexOf('image') !== -1) {
+    const clipboard = event.clipboardData || (event.originalEvent && event.originalEvent.clipboardData);
+    if (!clipboard || !clipboard.items) return;
+
+    for (const item of clipboard.items) {
+      if (item.type && item.type.indexOf('image') !== -1) {
         const file = item.getAsFile();
-        prosesFileGambar(file);
+        if (file) prosesFileGambar(file);
         break;
       }
     }
@@ -295,19 +504,23 @@ function prosesFileGambar(file) {
     currentImageBase64 = dataUrl.split(',')[1];
     currentImageMimeType = file.type;
 
-    const previewBox = getDoc().getElementById('image-preview-box');
-    const previewThumb = getDoc().getElementById('image-preview-thumb');
-    previewThumb.src = dataUrl;
-    previewBox.classList.remove('hidden');
+    const doc = getDoc();
+    const previewBox = doc.getElementById('image-preview-box');
+    const previewThumb = doc.getElementById('image-preview-thumb');
+    if (previewThumb) previewThumb.src = dataUrl;
+    if (previewBox) previewBox.classList.remove('hidden');
   };
   reader.readAsDataURL(file);
 }
 
 function hapusGambar() {
+  const doc = getDoc();
   currentImageBase64 = null;
   currentImageMimeType = null;
-  getDoc().getElementById('image-preview-box').classList.add('hidden');
-  getDoc().getElementById('file-input').value = '';
+  const previewBox = doc.getElementById('image-preview-box');
+  const fileInput = doc.getElementById('file-input');
+  if (previewBox) previewBox.classList.add('hidden');
+  if (fileInput) fileInput.value = '';
 }
 
 // ==========================================
@@ -322,6 +535,7 @@ function muatRiwayatChat() {
   }
 
   const container = getDoc().getElementById('chat-messages');
+  if (!container) return;
   container.innerHTML = '';
 
   if (chatHistory.length === 0) {
@@ -336,11 +550,9 @@ function muatRiwayatChat() {
 
 function simpanRiwayatChat() {
   try {
-    // Batasi 40 pesan terakhir agar localStorage tidak penuh oleh gambar base64
     const trimmed = chatHistory.slice(-40);
     localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(trimmed));
   } catch (e) {
-    // Jika kuota localStorage penuh karena gambar besar, simpan teksnya saja
     const textOnly = chatHistory.slice(-40).map(m => ({
       sender: m.sender,
       text: m.text,
@@ -352,6 +564,7 @@ function simpanRiwayatChat() {
 
 function tampilkanBannerSelamatDatang() {
   const container = getDoc().getElementById('chat-messages');
+  if (!container) return;
   container.innerHTML = `
     <div class="bg-slate-800/70 border border-slate-700/60 rounded-xl p-3 text-xs text-slate-300 leading-relaxed">
       <p class="font-semibold text-indigo-400 mb-1">Halo! Lagi stuck soal apa?</p>
@@ -371,6 +584,7 @@ function handlePromptKeydown(e) {
 }
 
 function autoResizeTextarea(el) {
+  if (!el) return;
   el.style.height = 'auto';
   el.style.height = Math.min(el.scrollHeight, 96) + 'px';
 }
@@ -383,11 +597,16 @@ async function kirimPertanyaan() {
     return;
   }
 
-  const promptEl = getDoc().getElementById('prompt-input');
+  const doc = getDoc();
+  const promptEl = doc.getElementById('prompt-input');
+  if (!promptEl) return;
+
   const userText = promptEl.value.trim();
   if (!userText && !currentImageBase64) return;
 
-  const mode = getDoc().getElementById('mode-jawaban').value;
+  const modeEl = doc.getElementById('mode-jawaban');
+  const mode = modeEl ? modeEl.value : 'langkah';
+
   let systemInstruction = 'Kamu adalah tutor belajar yang cerdas, suportif, dan menjelaskan dengan bahasa Indonesia yang jelas. Gunakan format LaTeX ($...$ atau $$...$$) untuk semua rumus matematika.';
   if (mode === 'cepat') {
     systemInstruction += ' Berikan jawaban akhir yang langsung pada intinya, singkat, padat, dan akurat.';
@@ -402,7 +621,6 @@ async function kirimPertanyaan() {
 
   tambahBubbleChat('user', displayUserText, displayImageUrl);
 
-  // Bangun konteks percakapan (6 pesan terakhir) agar AI nyambung dengan obrolan sebelumnya
   const recentContext = chatHistory.slice(-6, -1).map(m => ({
     role: m.sender === 'user' ? 'user' : 'model',
     parts: [{ text: m.text }]
@@ -429,18 +647,17 @@ async function kirimPertanyaan() {
     { role: 'user', parts: currentParts }
   ];
 
-  // Reset input
   promptEl.value = '';
-  promptEl.style.height = 'auto';
+  autoResizeTextarea(promptEl);
   hapusGambar();
 
   const loadingId = tambahBubbleLoading();
-  const btnSend = getDoc().getElementById('btn-send');
-  btnSend.disabled = true;
+  const btnSend = doc.getElementById('btn-send');
+  if (btnSend) btnSend.disabled = true;
 
   try {
     const model = localStorage.getItem('wgs_gemini_model') || 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
     const response = await fetch(url, {
       method: 'POST',
@@ -451,11 +668,11 @@ async function kirimPertanyaan() {
       })
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     hapusBubbleLoading(loadingId);
 
     if (!response.ok) {
-      const errMsg = data.error?.message || 'Terjadi kesalahan saat menghubungi Gemini API.';
+      const errMsg = data.error?.message || `HTTP ${response.status}: Terjadi kesalahan saat menghubungi Gemini API.`;
       tambahBubbleChat('ai', `⚠️ **Error:** ${errMsg}`);
     } else {
       const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Tidak ada jawaban dari AI.';
@@ -465,7 +682,7 @@ async function kirimPertanyaan() {
     hapusBubbleLoading(loadingId);
     tambahBubbleChat('ai', `⚠️ **Koneksi Gagal:** ${error.message}`);
   } finally {
-    btnSend.disabled = false;
+    if (btnSend) btnSend.disabled = false;
   }
 }
 
@@ -476,28 +693,34 @@ function tambahBubbleChat(sender, text, imageUrl = null) {
 }
 
 function renderBubbleDOM(sender, text, imageUrl = null) {
-  const container = getDoc().getElementById('chat-messages');
-  const wrapper = document.createElement('div');
+  const doc = getDoc();
+  const win = getWin();
+  const container = doc.getElementById('chat-messages');
+  if (!container) return;
+
+  const wrapper = doc.createElement('div');
   wrapper.className = sender === 'user' ? 'flex justify-end' : 'flex justify-start';
 
-  const bubble = document.createElement('div');
+  const bubble = doc.createElement('div');
   if (sender === 'user') {
     bubble.className = 'max-w-[85%] bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed shadow';
     if (imageUrl) {
-      const img = document.createElement('img');
+      const img = doc.createElement('img');
       img.src = imageUrl;
       img.className = 'max-h-36 rounded-lg mb-2 border border-indigo-400/40';
       bubble.appendChild(img);
     }
-    const p = document.createElement('p');
+    const p = doc.createElement('p');
     p.className = 'whitespace-pre-wrap';
     p.textContent = text;
     bubble.appendChild(p);
   } else {
     bubble.className = 'max-w-[92%] bg-slate-800 border border-slate-700/80 text-slate-200 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed ai-markdown shadow';
-    bubble.innerHTML = marked.parse(text);
-    if (typeof renderMathInElement === 'function') {
-      renderMathInElement(bubble, {
+    bubble.innerHTML = typeof marked !== 'undefined' ? marked.parse(text) : text;
+
+    const katexAutoRender = win.renderMathInElement || (typeof renderMathInElement === 'function' ? renderMathInElement : null);
+    if (typeof katexAutoRender === 'function') {
+      katexAutoRender(bubble, {
         delimiters: [
           { left: '$$', right: '$$', display: true },
           { left: '$', right: '$', display: false }
@@ -513,9 +736,12 @@ function renderBubbleDOM(sender, text, imageUrl = null) {
 }
 
 function tambahBubbleLoading() {
-  const container = getDoc().getElementById('chat-messages');
+  const doc = getDoc();
+  const container = doc.getElementById('chat-messages');
+  if (!container) return null;
+
   const id = 'loading-' + Date.now();
-  const wrapper = document.createElement('div');
+  const wrapper = doc.createElement('div');
   wrapper.id = id;
   wrapper.className = 'flex justify-start';
   wrapper.innerHTML = `
@@ -530,6 +756,7 @@ function tambahBubbleLoading() {
 }
 
 function hapusBubbleLoading(id) {
+  if (!id) return;
   const el = getDoc().getElementById(id);
   if (el) el.remove();
 }
@@ -546,27 +773,35 @@ function bersihkanChat() {
 // ==========================================
 function tambahInputCalc(val) {
   const display = getDoc().getElementById('calc-display');
+  if (!display) return;
   display.value += val;
   display.focus();
 }
 
 function clearCalc() {
-  getDoc().getElementById('calc-display').value = '';
-  getDoc().getElementById('calc-result').textContent = '';
-  getDoc().getElementById('calc-history').textContent = '';
+  const doc = getDoc();
+  const display = doc.getElementById('calc-display');
+  const result = doc.getElementById('calc-result');
+  const history = doc.getElementById('calc-history');
+  if (display) display.value = '';
+  if (result) result.textContent = '';
+  if (history) history.textContent = '';
 }
 
 function backspaceCalc() {
   const display = getDoc().getElementById('calc-display');
+  if (!display) return;
   display.value = display.value.slice(0, -1);
 }
 
 function hitungKalkulator() {
-  const display = getDoc().getElementById('calc-display');
-  const resultEl = getDoc().getElementById('calc-result');
-  const historyEl = getDoc().getElementById('calc-history');
-  const expr = display.value.trim();
+  const doc = getDoc();
+  const display = doc.getElementById('calc-display');
+  const resultEl = doc.getElementById('calc-result');
+  const historyEl = doc.getElementById('calc-history');
+  if (!display || !resultEl || !historyEl) return;
 
+  const expr = display.value.trim();
   if (!expr) return;
 
   try {
@@ -580,14 +815,22 @@ function hitungKalkulator() {
 }
 
 function kirimHitunganKeAI() {
-  const expr = getDoc().getElementById('calc-display').value.trim();
-  const res = getDoc().getElementById('calc-result').textContent.trim();
+  const doc = getDoc();
+  const display = doc.getElementById('calc-display');
+  const resultEl = doc.getElementById('calc-result');
+  const expr = display ? display.value.trim() : '';
+  const res = resultEl ? resultEl.textContent.trim() : '';
+
   if (!expr) {
     alert('Ketik dulu hitungan di kalkulator.');
     return;
   }
+
   switchTab('ai');
-  const promptInput = getDoc().getElementById('prompt-input');
-  promptInput.value = `Jelaskan langkah demi langkah cara menghitung: ${expr}${res && res !== 'Format ekspresi salah' ? ' (hasilnya ' + res + ')' : ''}`;
+  const promptInput = doc.getElementById('prompt-input');
+  if (promptInput) {
+    promptInput.value = `Jelaskan langkah demi langkah cara menghitung: ${expr}${res && res !== 'Format ekspresi salah' ? ' (hasilnya ' + res + ')' : ''}`;
+    autoResizeTextarea(promptInput);
+  }
   kirimPertanyaan();
 }
