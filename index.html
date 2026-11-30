@@ -99,6 +99,13 @@
 
       <!-- Action Buttons -->
       <div class="flex items-center gap-1.5">
+        <!-- Tombol Buka Web Lain di dalam Mode Pop-up -->
+        <button id="btn-popup-web" onclick="togglePopupWebDrawer()" title="Buka Web Lain di Mode Pop-up"
+          class="hidden flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/30 text-cyan-300 text-xs font-semibold transition">
+          <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+          <span>Buka Web</span>
+        </button>
+
         <!-- Tombol Split View Web Soal (Sangat berguna di iPad Safari!) -->
         <button id="btn-split-web" onclick="toggleSplitWebSoal()" title="Buka Web Soal di Sebelah (Split Screen Internal)"
           class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition">
@@ -106,7 +113,7 @@
           <span id="btn-split-label">Web Soal</span>
         </button>
 
-        <!-- Tombol Pop-up (Otomatis PiP di Chrome/Edge atau Jendela Mengambang/Split di Safari iPad) -->
+        <!-- Tombol Pop-up -->
         <button id="btn-pip" onclick="toggleModeMelayang()" title="Mode Pop-up / Jendela Mengambang"
           class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition shadow-sm">
           <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
@@ -157,8 +164,41 @@
         </div>
       </div>
 
-      <!-- PANEL KANAN / UTAMA: ASISTEN TUGAS (AI + KALKULATOR) -->
-      <div id="assistant-main-panel" class="w-full md:max-w-md mx-auto flex-1 flex flex-col overflow-hidden bg-slate-900">
+      <!-- PANEL KANAN / UTAMA: ASISTEN TUGAS (AI + KALKULATOR + WEB POP-UP) -->
+      <div id="assistant-main-panel" class="w-full md:max-w-md mx-auto flex-1 flex flex-col overflow-hidden bg-slate-900 relative">
+
+        <!-- DRAWER WEB LAIN & MODE FULL SCREEN WEB (KHUSUS MODE POP-UP) -->
+        <div id="popup-web-drawer" class="hidden flex flex-col border-b border-slate-800 bg-slate-950 shrink-0 h-[46%]">
+          <div class="p-2 bg-slate-900 border-b border-slate-800 flex items-center gap-1.5 shrink-0">
+            <input id="popup-web-url" type="url" placeholder="Buka URL web lain di pop-up..."
+              class="flex-1 bg-slate-950 border border-slate-800 focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none"
+              onkeydown="if(event.key==='Enter') muatWebDiPopup()" />
+            <button onclick="muatWebDiPopup()" class="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white shrink-0">
+              Muat
+            </button>
+            <button id="btn-popup-fullscreen" onclick="togglePopupWebFullscreen()" title="Full Screen Web"
+              class="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium shrink-0 transition">
+              <i id="popup-fullscreen-icon" data-lucide="maximize-2" class="w-3.5 h-3.5 text-cyan-400"></i>
+              <span id="popup-fullscreen-label">Full Screen Web</span>
+            </button>
+            <button onclick="bukaWebDiTabBaruPopup()" title="Buka di Tab Baru" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white shrink-0">
+              <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+            </button>
+            <button onclick="togglePopupWebDrawer(false)" title="Tutup Web di Pop-up" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-rose-400 shrink-0">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div id="popup-web-stage" class="relative flex-1 bg-slate-950 flex flex-col overflow-hidden">
+            <iframe id="popup-web-iframe" src="about:blank" allowfullscreen
+              class="w-full h-full border-0 bg-white"
+              sandbox="allow-same-origin allow-scripts allow-forms allow-popups"></iframe>
+            <div id="popup-web-empty" class="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center p-4 text-center pointer-events-none">
+              <p class="text-xs font-medium text-slate-300">Browser Web di Mode Pop-up</p>
+              <p class="text-[11px] text-slate-500 mt-1">Ketik URL lalu klik <strong>Muat</strong>, atau tekan <strong>Full Screen Web</strong> untuk memperluas tampilan web.</p>
+            </div>
+          </div>
+        </div>
         
         <!-- Navigation Tabs -->
         <nav class="grid grid-cols-2 bg-slate-950/60 border-b border-slate-800 p-1 gap-1 shrink-0">
