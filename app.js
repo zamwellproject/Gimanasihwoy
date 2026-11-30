@@ -656,7 +656,7 @@ async function kirimPertanyaan() {
   if (btnSend) btnSend.disabled = true;
 
   try {
-    const model = localStorage.getItem('wgs_gemini_model') || 'gemini-2.5-flash';
+    const model = localStorage.getItem('wgs_gemini_model') || 'gemini-3.8-flash';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
     const response = await fetch(url, {
