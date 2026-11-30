@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Woi Gimana Sih — Asisten Tugas iPad & Desktop</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Math.js untuk Kalkulator Ilmiah yang aman -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/13.0.3/math.min.js"></script>
+  <!-- Marked.js untuk render Markdown jawaban AI -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <!-- KaTeX untuk render rumus matematika -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="style.css" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              500: '#6366f1',
+              600: '#4f46e5',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 selection:bg-indigo-500 selection:text-white">
+
+  <!-- ==========================================
+       GERBANG PASSWORD (SESSION LOCK)
+  ========================================== -->
+  <div id="auth-gate" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+      <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center font-black text-white text-lg shadow-lg mx-auto mb-4">
+        ?!
+      </div>
+      <h2 class="text-center text-lg font-bold text-white mb-1">woi gimana sih</h2>
+      <p class="text-center text-xs text-slate-400 mb-5">Masukkan kata sandi akses untuk membuka asisten tugas.</p>
+
+      <form onsubmit="verifikasiPassword(event)" class="space-y-3">
+        <div>
+          <input id="gate-password-input" type="password" placeholder="Masukkan password..." autocomplete="off"
+            class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white text-center tracking-wider focus:outline-none transition" />
+          <p id="gate-error-msg" class="hidden text-center text-[11px] text-rose-400 mt-1.5">
+            Password salah! Coba periksa kembali.
+          </p>
+        </div>
+        <button type="submit"
+          class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-sm font-semibold text-white transition shadow-md">
+          Buka Aplikasi
+        </button>
+      </form>
+      <p class="text-center text-[10px] text-slate-500 mt-4">
+        Sesi otomatis terkunci kembali saat tab/browser ditutup.
+      </p>
+    </div>
+  </div>
+
+  <!-- Wrapper Placeholder saat mode PiP Desktop aktif -->
+  <div id="pip-placeholder" class="hidden text-center max-w-md p-6 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-xl">
+    <div class="w-12 h-12 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center mx-auto mb-3">
+      <i data-lucide="picture-in-picture-2" class="w-6 h-6"></i>
+    </div>
+    <h2 class="text-lg font-bold text-white mb-1">Mode Melayang Aktif</h2>
+    <p class="text-sm text-slate-400 mb-4">Jendela <span class="text-indigo-400 font-semibold">Woi Gimana Sih</span> sedang mengambang di layar.</p>
+    <button onclick="tutupModeMelayang()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">
+      Kembalikan ke Tab Utama
+    </button>
+  </div>
+
+  <!-- ==========================================
+       MAIN APP CONTAINER (RESPONSIF IPAD & DESKTOP)
+  ========================================== -->
+  <div id="app-container" class="hidden w-full max-w-6xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[92vh] sm:h-[88vh]">
+    
+    <!-- Top Header -->
+    <header class="px-3.5 py-2.5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between shrink-0 gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center font-black text-white text-sm shadow shrink-0">
+          ?!
+        </div>
+        <div>
+          <h1 class="font-bold text-sm leading-tight tracking-tight text-white">woi gimana sih</h1>
+          <p class="text-[10px] text-slate-400 flex items-center gap-1">
+            <span id="status-dot" class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+            <span id="status-text">API Key belum diatur</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-1.5">
+        <!-- Tombol Split View Web Soal (Sangat berguna di iPad Safari!) -->
+        <button id="btn-split-web" onclick="toggleSplitWebSoal()" title="Buka Web Soal di Sebelah (Split Screen Internal)"
+          class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition">
+          <i data-lucide="columns-2" class="w-3.5 h-3.5"></i>
+          <span id="btn-split-label">Web Soal</span>
+        </button>
+
+        <!-- Tombol Pop-up (Otomatis PiP di Chrome/Edge atau Jendela Mengambang/Split di Safari iPad) -->
+        <button id="btn-pip" onclick="toggleModeMelayang()" title="Mode Pop-up / Jendela Mengambang"
+          class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition shadow-sm">
+          <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+          <span id="btn-pip-label">Pop-up</span>
+        </button>
+
+        <!-- Tombol Kunci Manual -->
+        <button onclick="kunciAplikasi()" title="Kunci Web Sekarang"
+          class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Tombol Pengaturan -->
+        <button onclick="switchTab('settings')" title="Pengaturan API Key"
+          class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Workspace Area: Bisa Single Panel atau Split Screen (Web Soal + Asisten) -->
+    <div id="workspace-grid" class="flex-1 flex flex-col md:flex-row overflow-hidden">
+      
+      <!-- PANEL KIRI (OPSIONAL): BROWSER WEB SOAL INTERNAL UNTUK IPAD SAFARI -->
+      <div id="split-web-panel" class="hidden flex-1 flex flex-col border-b md:border-b-0 md:border-r border-slate-800 bg-slate-950 min-h-[45%] md:min-h-0">
+        <div class="p-2 bg-slate-900 border-b border-slate-800 flex items-center gap-1.5 shrink-0">
+          <input id="soal-url-input" type="url" placeholder="Tempel link Google Form / Quizizz / Web Soal..."
+            class="flex-1 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none"
+            onkeydown="if(event.key==='Enter') muatUrlSoal()" />
+          <button onclick="muatUrlSoal()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shrink-0">
+            Buka
+          </button>
+          <button onclick="toggleSplitWebSoal()" title="Tutup Panel Web Soal" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="relative flex-1 bg-white">
+          <div id="iframe-helper-banner" class="bg-slate-900/95 text-slate-300 text-[11px] px-3 py-1.5 border-b border-slate-800 flex items-center justify-between">
+            <span>Tips iPad: Kamu juga bisa pakai fitur <strong>Split View / Slide Over</strong> bawaan iPadOS di ikon <code>•••</code> atas layar Safari.</span>
+            <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-white ml-2">✕</button>
+          </div>
+          <iframe id="soal-iframe" src="about:blank" class="w-full h-full border-0" sandbox="allow-same-origin allow-scripts allow-forms allow-popups"></iframe>
+          <div id="iframe-empty-state" class="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center p-6 text-center pointer-events-none">
+            <i data-lucide="globe" class="w-10 h-10 text-slate-700 mb-2"></i>
+            <p class="text-xs font-medium text-slate-300">Tampilkan Halaman Soal di Sini</p>
+            <p class="text-[11px] text-slate-500 max-w-xs mt-1">Masukkan URL tugas di kolom atas, atau gunakan fitur <strong>Split View / Slide Over</strong> Safari di iPad agar lebih leluasa.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL KANAN / UTAMA: ASISTEN TUGAS (AI + KALKULATOR) -->
+      <div id="assistant-main-panel" class="w-full md:max-w-md mx-auto flex-1 flex flex-col overflow-hidden bg-slate-900">
+        
+        <!-- Navigation Tabs -->
+        <nav class="grid grid-cols-2 bg-slate-950/60 border-b border-slate-800 p-1 gap-1 shrink-0">
+          <button id="tab-btn-ai" onclick="switchTab('ai')"
+            class="tab-btn active flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition bg-slate-800 text-white">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
+            Tanya AI
+          </button>
+          <button id="tab-btn-calc" onclick="switchTab('calc')"
+            class="tab-btn flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-slate-200">
+            <i data-lucide="calculator" class="w-3.5 h-3.5 text-emerald-400"></i>
+            Kalkulator
+          </button>
+        </nav>
+
+        <!-- TAB 1: TANYA AI (GEMINI) -->
+        <section id="panel-ai" class="flex-1 flex flex-col overflow-hidden">
+          <!-- Chat History -->
+          <div id="chat-messages" class="flex-1 overflow-y-auto p-3.5 space-y-3 text-sm scroll-smooth">
+            <!-- Diisi otomatis dari localStorage oleh app.js -->
+          </div>
+
+          <!-- Image Preview Bar -->
+          <div id="image-preview-box" class="hidden px-3.5 py-2 bg-slate-800/90 border-t border-slate-700 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <img id="image-preview-thumb" src="" alt="Preview Soal" class="w-10 h-10 object-cover rounded-lg border border-slate-600" />
+              <div class="text-xs">
+                <p class="font-medium text-slate-200">Gambar soal siap dikirim</p>
+                <p class="text-[10px] text-slate-400">Akan dianalisis oleh Gemini</p>
+              </div>
+            </div>
+            <button onclick="hapusGambar()" class="p-1.5 rounded-md hover:bg-slate-700 text-slate-400 hover:text-rose-400">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Prompt Input Area -->
+          <div class="p-2.5 bg-slate-900 border-t border-slate-800 shrink-0">
+            <div class="flex items-end gap-1.5 bg-slate-950 border border-slate-800 focus-within:border-indigo-500 rounded-xl p-1.5 transition">
+              <label for="file-input" title="Upload Foto/Screenshot Soal"
+                class="p-2 rounded-lg text-slate-400 hover:text-indigo-400 hover:bg-slate-900 cursor-pointer transition shrink-0">
+                <i data-lucide="image-plus" class="w-4 h-4"></i>
+              </label>
+              <input type="file" id="file-input" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
+
+              <textarea id="prompt-input" rows="1" placeholder="Tanya soal atau tempel screenshot..."
+                class="w-full bg-transparent text-xs sm:text-sm text-slate-100 placeholder-slate-500 resize-none focus:outline-none py-2 max-h-24 leading-relaxed"
+                onkeydown="handlePromptKeydown(event)" oninput="autoResizeTextarea(this)"></textarea>
+
+              <button id="btn-send" onclick="kirimPertanyaan()"
+                class="p-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition shrink-0">
+                <i data-lucide="send" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="flex items-center justify-between mt-1.5 px-1">
+              <select id="mode-jawaban" class="bg-transparent text-[11px] text-slate-400 focus:outline-none cursor-pointer">
+                <option value="langkah" class="bg-slate-900">Mode: Jelaskan Langkah-langkah</option>
+                <option value="cepat" class="bg-slate-900">Mode: Jawaban Singkat & Padat</option>
+                <option value="konsep" class="bg-slate-900">Mode: Pahami Konsep Dasar</option>
+              </select>
+              <button onclick="bersihkanChat()" class="text-[11px] text-slate-500 hover:text-rose-400 transition">
+                Hapus riwayat chat
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: KALKULATOR ILMIAH -->
+        <section id="panel-calc" class="hidden flex-1 flex flex-col p-3.5 justify-between overflow-y-auto">
+          <div>
+            <!-- Display Screen -->
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 mb-3 text-right">
+              <div id="calc-history" class="text-[11px] text-slate-500 h-4 overflow-hidden truncate"></div>
+              <input id="calc-display" type="text" placeholder="0" inputmode="decimal"
+                class="w-full bg-transparent text-right text-2xl font-mono font-bold text-white focus:outline-none mt-1"
+                onkeydown="if(event.key==='Enter') hitungKalkulator()" />
+              <div id="calc-result" class="text-sm font-mono text-emerald-400 h-5 mt-1 truncate"></div>
+            </div>
+
+            <!-- Scientific Keys -->
+            <div class="grid grid-cols-5 gap-1.5 mb-2 text-xs font-mono">
+              <button onclick="tambahInputCalc('sin(')" class="calc-btn-sci">sin</button>
+              <button onclick="tambahInputCalc('cos(')" class="calc-btn-sci">cos</button>
+              <button onclick="tambahInputCalc('tan(')" class="calc-btn-sci">tan</button>
+              <button onclick="tambahInputCalc('log10(')" class="calc-btn-sci">log</button>
+              <button onclick="tambahInputCalc('log(')" class="calc-btn-sci">ln</button>
+
+              <button onclick="tambahInputCalc('sqrt(')" class="calc-btn-sci">√</button>
+              <button onclick="tambahInputCalc('^')" class="calc-btn-sci">xʸ</button>
+              <button onclick="tambahInputCalc('(')" class="calc-btn-sci">(</button>
+              <button onclick="tambahInputCalc(')')" class="calc-btn-sci">)</button>
+              <button onclick="tambahInputCalc('pi')" class="calc-btn-sci">π</button>
+            </div>
+
+            <!-- Basic Keys -->
+            <div class="grid grid-cols-4 gap-1.5 text-base font-semibold">
+              <button onclick="clearCalc()" class="calc-btn bg-rose-500/20 text-rose-400 hover:bg-rose-500/30">AC</button>
+              <button onclick="backspaceCalc()" class="calc-btn bg-slate-800 text-amber-400 hover:bg-slate-700">DEL</button>
+              <button onclick="tambahInputCalc('%')" class="calc-btn bg-slate-800 text-indigo-400 hover:bg-slate-700">%</button>
+              <button onclick="tambahInputCalc('/')" class="calc-btn bg-slate-800 text-indigo-400 hover:bg-slate-700">÷</button>
+
+              <button onclick="tambahInputCalc('7')" class="calc-btn">7</button>
+              <button onclick="tambahInputCalc('8')" class="calc-btn">8</button>
+              <button onclick="tambahInputCalc('9')" class="calc-btn">9</button>
+              <button onclick="tambahInputCalc('*')" class="calc-btn bg-slate-800 text-indigo-400 hover:bg-slate-700">×</button>
+
+              <button onclick="tambahInputCalc('4')" class="calc-btn">4</button>
+              <button onclick="tambahInputCalc('5')" class="calc-btn">5</button>
+              <button onclick="tambahInputCalc('6')" class="calc-btn">6</button>
+              <button onclick="tambahInputCalc('-')" class="calc-btn bg-slate-800 text-indigo-400 hover:bg-slate-700">−</button>
+
+              <button onclick="tambahInputCalc('1')" class="calc-btn">1</button>
+              <button onclick="tambahInputCalc('2')" class="calc-btn">2</button>
+              <button onclick="tambahInputCalc('3')" class="calc-btn">3</button>
+              <button onclick="tambahInputCalc('+')" class="calc-btn bg-slate-800 text-indigo-400 hover:bg-slate-700">+</button>
+
+              <button onclick="tambahInputCalc('0')" class="calc-btn col-span-2">0</button>
+              <button onclick="tambahInputCalc('.')" class="calc-btn">.</button>
+              <button onclick="hitungKalkulator()" class="calc-btn bg-emerald-600 hover:bg-emerald-500 text-white">=</button>
+            </div>
+          </div>
+
+          <!-- Bridge to AI -->
+          <button onclick="kirimHitunganKeAI()"
+            class="mt-3 w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="wand-2" class="w-3.5 h-3.5 text-indigo-400"></i>
+            Tanya AI cara kerja hitungan ini
+          </button>
+        </section>
+
+        <!-- TAB 3: PENGATURAN API KEY (BYOK) -->
+        <section id="panel-settings" class="hidden flex-1 flex flex-col p-4 overflow-y-auto space-y-4">
+          <div>
+            <h2 class="text-sm font-bold text-white mb-1">Pengaturan Akun Gemini (BYOK)</h2>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Aplikasi berjalan 100% di browser. API Key & riwayat chat disimpan lokal di perangkat ini (<code class="text-indigo-400">localStorage</code>).
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-xs font-medium text-slate-300">Gemini API Key</label>
+            <div class="relative">
+              <input id="api-key-input" type="password" placeholder="AIzaSy..."
+                class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-3 py-2.5 text-xs text-white pr-16 focus:outline-none" />
+              <button onclick="toggleShowApiKey()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 hover:text-white">
+                Lihat
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-xs font-medium text-slate-300">Pilih Model Gemini</label>
+            <select id="model-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none">
+              <option value="gemini-2.5-flash">gemini-2.5-flash (Cepat & Hemat Kuota - Rekomendasi)</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro (Penalaran Matematika/Kompleks)</option>
+            </select>
+          </div>
+
+          <div class="flex gap-2">
+            <button onclick="simpanPengaturan()" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+              Simpan Pengaturan
+            </button>
+            <button onclick="hapusApiKey()" class="px-3 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold transition">
+              Hapus Key
+            </button>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+            <p class="text-xs font-semibold text-slate-200">Cara menggunakan di Safari iPad:</p>
+            <ul class="list-disc list-inside text-[11px] text-slate-400 space-y-1">
+              <li>Klik tombol <strong>Web Soal</strong> di header untuk membuka halaman tugas berdampingan langsung di dalam aplikasi.</li>
+              <li>Atau ketuk ikon <strong>•••</strong> di bagian paling atas jendela Safari iPad, lalu pilih <strong>Split View</strong> atau <strong>Slide Over</strong> untuk menyandingkan Safari dengan tab soal lainnya.</li>
+            </ul>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+            <p class="text-xs font-semibold text-slate-200">Cara dapat Gemini API Key gratis:</p>
+            <ol class="list-decimal list-inside text-[11px] text-slate-400 space-y-1">
+              <li>Buka <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-indigo-400 underline">Google AI Studio</a> dan login dengan akun Google kamu.</li>
+              <li>Klik tombol <strong>Create API key</strong>.</li>
+              <li>Salin kodenya dan tempel pada kolom di atas.</li>
+            </ol>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
