@@ -115,7 +115,7 @@ function switchTab(tabName) {
 function muatPengaturan() {
   const doc = getDoc();
   const savedKey = localStorage.getItem('wgs_gemini_api_key') || '';
-  const savedModel = localStorage.getItem('wgs_gemini_model') || 'gemini-2.5-flash';
+  const savedModel = localStorage.getItem('wgs_gemini_model') || 'gemini-3.8-flash';
 
   const keyInput = doc.getElementById('api-key-input');
   const modelSelect = doc.getElementById('model-select');
