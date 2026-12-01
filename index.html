@@ -6,7 +6,7 @@
   <title>Woi Gimana Sih — Asisten Tugas iPad & Desktop</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Math.js untuk Kalkulator Ilmiah yang aman -->
+  <!-- Math.js untuk Kalkulator Ilmiah -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/13.0.3/math.min.js"></script>
   <!-- Marked.js untuk render Markdown jawaban AI -->
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
@@ -65,20 +65,96 @@
     </div>
   </div>
 
-  <!-- Wrapper Placeholder saat mode PiP Desktop aktif -->
-  <div id="pip-placeholder" class="hidden text-center max-w-md p-6 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-xl">
-    <div class="w-12 h-12 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center mx-auto mb-3">
-      <i data-lucide="picture-in-picture-2" class="w-6 h-6"></i>
+  <!-- ==========================================
+       MODE FULL-SCREEN WEB SOAL + FLOATING DOCK KANAN ATAS
+  ========================================== -->
+  <div id="fullscreen-soal-shell" class="hidden fixed inset-0 z-40 bg-slate-950 flex flex-col">
+    <!-- Top URL Bar Minimalis -->
+    <div class="px-3 py-2 bg-slate-900/95 border-b border-slate-800 flex items-center gap-2 shrink-0 pr-64 sm:pr-72">
+      <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center font-black text-white text-xs shrink-0">
+        ?!
+      </div>
+      <input id="fs-soal-url-input" type="url" placeholder="Masukkan link Web Soal (Google Form, Quizizz, LMS, dll)..."
+        class="flex-1 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none"
+        onkeydown="if(event.key==='Enter') muatUrlWebSoalFull()" />
+      <button onclick="muatUrlWebSoalFull()"
+        class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shrink-0 transition">
+        Buka Web
+      </button>
+      <button onclick="bukaWebSoalTabBaru()" title="Buka URL di Tab Baru jika situs memblokir iframe"
+        class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 shrink-0 transition">
+        <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+      </button>
+      <button onclick="tutupModePopUpFull()" title="Keluar Mode Web Soal & Kembali ke Beranda"
+        class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold shrink-0 transition">
+        Tutup Pop-up
+      </button>
     </div>
-    <h2 class="text-lg font-bold text-white mb-1">Mode Melayang Aktif</h2>
-    <p class="text-sm text-slate-400 mb-4">Jendela <span class="text-indigo-400 font-semibold">Woi Gimana Sih</span> sedang mengambang di layar.</p>
-    <button onclick="tutupModeMelayang()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">
-      Kembalikan ke Tab Utama
-    </button>
+
+    <!-- Area Iframe Web Soal Penuh -->
+    <div class="relative flex-1 bg-white overflow-hidden">
+      <iframe id="fs-soal-iframe" src="about:blank" allowfullscreen
+        class="w-full h-full border-0"
+        sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals"></iframe>
+
+      <div id="fs-soal-empty" class="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center mb-3">
+          <i data-lucide="globe" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-sm font-bold text-white mb-1">Web Soal Layar Penuh Siap</h3>
+        <p class="text-xs text-slate-400 max-w-md leading-relaxed">
+          Tempel tautan web soal di kolom atas lalu tekan <strong>Buka Web</strong>. Gunakan tombol melayang di <strong>ujung kanan atas</strong> untuk membuka <strong>AI</strong>, <strong>Kalkulator</strong>, atau <strong>Translate</strong> kapan saja.
+        </p>
+      </div>
+    </div>
+
+    <!-- TOMBOL MELAYANG DI UJUNG KANAN ATAS LAYAR -->
+    <div id="top-right-floating-dock" class="fixed top-2 right-2 z-50 flex items-center gap-1 bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-full p-1 shadow-2xl">
+      <button onclick="bukaAsistenDariDock('ai')" title="Ngobrol dengan Gemini AI"
+        class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+        <span>AI</span>
+      </button>
+      <button onclick="bukaAsistenDariDock('calc')" title="Buka Kalkulator Ilmiah"
+        class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[11px] font-semibold transition">
+        <i data-lucide="calculator" class="w-3.5 h-3.5"></i>
+        <span>Kalkulator</span>
+      </button>
+      <button onclick="bukaAsistenDariDock('translate')" title="Buka Google Translate / AI Translate"
+        class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold transition">
+        <i data-lucide="languages" class="w-3.5 h-3.5"></i>
+        <span>Translate</span>
+      </button>
+      <button id="btn-dock-minimize" onclick="minimizeAsistenDock()" title="Minimize Panel Asisten"
+        class="flex items-center justify-center w-7 h-7 rounded-full bg-slate-800 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 transition">
+        <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+
+    <!-- DRAWER OVERLAY KANAN ATAS (FALLBACK SAFARI / IPAD SAAT DOCK DIKLIK) -->
+    <div id="safari-floating-drawer" class="hidden fixed top-14 right-2 z-50 w-[94vw] max-w-md h-[78vh] rounded-2xl shadow-2xl border border-slate-700 bg-slate-900 overflow-hidden flex flex-col">
+      <div class="px-3 py-1.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <span class="text-[11px] font-semibold text-slate-300 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+          Panel Asisten Melayang
+        </span>
+        <div class="flex items-center gap-1.5">
+          <button onclick="minimizeAsistenDock()" title="Minimize Panel"
+            class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300 flex items-center gap-1">
+            <i data-lucide="minus" class="w-3 h-3"></i>
+            <span>Minimize</span>
+          </button>
+          <button onclick="tutupSafariFloatingDrawer()" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300">
+            Sembunyikan ✕
+          </button>
+        </div>
+      </div>
+      <div id="safari-drawer-slot" class="flex-1 flex flex-col overflow-hidden"></div>
+    </div>
   </div>
 
   <!-- ==========================================
-       MAIN APP CONTAINER (RESPONSIF IPAD & DESKTOP)
+       MAIN APP CONTAINER (TAMPILAN AWAL)
   ========================================== -->
   <div id="app-container" class="hidden w-full max-w-6xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[92vh] sm:h-[88vh]">
     
@@ -99,24 +175,17 @@
 
       <!-- Action Buttons -->
       <div class="flex items-center gap-1.5">
-        <!-- Tombol Buka Web Lain di dalam Mode Pop-up -->
-        <button id="btn-popup-web" onclick="togglePopupWebDrawer()" title="Buka Web Lain di Mode Pop-up"
-          class="hidden flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/30 text-cyan-300 text-xs font-semibold transition">
-          <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-          <span>Buka Web</span>
-        </button>
-
-        <!-- Tombol Split View Web Soal (Sangat berguna di iPad Safari!) -->
+        <!-- Tombol Split View Web Soal -->
         <button id="btn-split-web" onclick="toggleSplitWebSoal()" title="Buka Web Soal di Sebelah (Split Screen Internal)"
           class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition">
           <i data-lucide="columns-2" class="w-3.5 h-3.5"></i>
           <span id="btn-split-label">Web Soal</span>
         </button>
 
-        <!-- Tombol Pop-up -->
-        <button id="btn-pip" onclick="toggleModeMelayang()" title="Mode Pop-up / Jendela Mengambang"
+        <!-- Tombol Pop-up: Langsung ke Web Soal Full-Screen + Floating Dock Kanan Atas -->
+        <button id="btn-pip" onclick="aktifkanModePopUpWebSoal()" title="Buka Web Soal Layar Penuh + Tombol Melayang AI, Kalkulator & Translate"
           class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition shadow-sm">
-          <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+          <i data-lucide="picture-in-picture-2" class="w-3.5 h-3.5"></i>
           <span id="btn-pip-label">Pop-up</span>
         </button>
 
@@ -134,10 +203,10 @@
       </div>
     </header>
 
-    <!-- Workspace Area: Bisa Single Panel atau Split Screen (Web Soal + Asisten) -->
+    <!-- Workspace Area -->
     <div id="workspace-grid" class="flex-1 flex flex-col md:flex-row overflow-hidden">
       
-      <!-- PANEL KIRI (OPSIONAL): BROWSER WEB SOAL INTERNAL UNTUK IPAD SAFARI -->
+      <!-- PANEL KIRI (OPSIONAL): BROWSER WEB SOAL INTERNAL -->
       <div id="split-web-panel" class="hidden flex-1 flex flex-col border-b md:border-b-0 md:border-r border-slate-800 bg-slate-950 min-h-[45%] md:min-h-0">
         <div class="p-2 bg-slate-900 border-b border-slate-800 flex items-center gap-1.5 shrink-0">
           <input id="soal-url-input" type="url" placeholder="Tempel link Google Form / Quizizz / Web Soal..."
@@ -146,62 +215,28 @@
           <button onclick="muatUrlSoal()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shrink-0">
             Buka
           </button>
+          <button onclick="aktifkanModePopUpWebSoal()" title="Perbesar ke Mode Pop-up Full Screen" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-indigo-300 shrink-0">
+            Full
+          </button>
           <button onclick="toggleSplitWebSoal()" title="Tutup Panel Web Soal" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
         <div class="relative flex-1 bg-white">
-          <div id="iframe-helper-banner" class="bg-slate-900/95 text-slate-300 text-[11px] px-3 py-1.5 border-b border-slate-800 flex items-center justify-between">
-            <span>Tips iPad: Kamu juga bisa pakai fitur <strong>Split View / Slide Over</strong> bawaan iPadOS di ikon <code>•••</code> atas layar Safari.</span>
-            <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-white ml-2">✕</button>
-          </div>
           <iframe id="soal-iframe" src="about:blank" class="w-full h-full border-0" sandbox="allow-same-origin allow-scripts allow-forms allow-popups"></iframe>
           <div id="iframe-empty-state" class="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center p-6 text-center pointer-events-none">
             <i data-lucide="globe" class="w-10 h-10 text-slate-700 mb-2"></i>
             <p class="text-xs font-medium text-slate-300">Tampilkan Halaman Soal di Sini</p>
-            <p class="text-[11px] text-slate-500 max-w-xs mt-1">Masukkan URL tugas di kolom atas, atau gunakan fitur <strong>Split View / Slide Over</strong> Safari di iPad agar lebih leluasa.</p>
+            <p class="text-[11px] text-slate-500 max-w-xs mt-1">Masukkan URL tugas di atas, atau klik tombol <strong>Pop-up</strong> untuk layar soal penuh.</p>
           </div>
         </div>
       </div>
 
-      <!-- PANEL KANAN / UTAMA: ASISTEN TUGAS (AI + KALKULATOR + WEB POP-UP) -->
-      <div id="assistant-main-panel" class="w-full md:max-w-md mx-auto flex-1 flex flex-col overflow-hidden bg-slate-900 relative">
-
-        <!-- DRAWER WEB LAIN & MODE FULL SCREEN WEB (KHUSUS MODE POP-UP) -->
-        <div id="popup-web-drawer" class="hidden flex flex-col border-b border-slate-800 bg-slate-950 shrink-0 h-[46%]">
-          <div class="p-2 bg-slate-900 border-b border-slate-800 flex items-center gap-1.5 shrink-0">
-            <input id="popup-web-url" type="url" placeholder="Buka URL web lain di pop-up..."
-              class="flex-1 bg-slate-950 border border-slate-800 focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none"
-              onkeydown="if(event.key==='Enter') muatWebDiPopup()" />
-            <button onclick="muatWebDiPopup()" class="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white shrink-0">
-              Muat
-            </button>
-            <button id="btn-popup-fullscreen" onclick="togglePopupWebFullscreen()" title="Full Screen Web"
-              class="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium shrink-0 transition">
-              <i id="popup-fullscreen-icon" data-lucide="maximize-2" class="w-3.5 h-3.5 text-cyan-400"></i>
-              <span id="popup-fullscreen-label">Full Screen Web</span>
-            </button>
-            <button onclick="bukaWebDiTabBaruPopup()" title="Buka di Tab Baru" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white shrink-0">
-              <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
-            </button>
-            <button onclick="togglePopupWebDrawer(false)" title="Tutup Web di Pop-up" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-rose-400 shrink-0">
-              <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
-          </div>
-
-          <div id="popup-web-stage" class="relative flex-1 bg-slate-950 flex flex-col overflow-hidden">
-            <iframe id="popup-web-iframe" src="about:blank" allowfullscreen
-              class="w-full h-full border-0 bg-white"
-              sandbox="allow-same-origin allow-scripts allow-forms allow-popups"></iframe>
-            <div id="popup-web-empty" class="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center p-4 text-center pointer-events-none">
-              <p class="text-xs font-medium text-slate-300">Browser Web di Mode Pop-up</p>
-              <p class="text-[11px] text-slate-500 mt-1">Ketik URL lalu klik <strong>Muat</strong>, atau tekan <strong>Full Screen Web</strong> untuk memperluas tampilan web.</p>
-            </div>
-          </div>
-        </div>
+      <!-- PANEL KANAN / UTAMA: ASISTEN TUGAS (AI + KALKULATOR + TRANSLATE + SETTINGS) -->
+      <div id="assistant-main-panel" class="w-full md:max-w-md mx-auto flex-1 flex flex-col overflow-hidden bg-slate-900">
         
-        <!-- Navigation Tabs -->
-        <nav class="grid grid-cols-2 bg-slate-950/60 border-b border-slate-800 p-1 gap-1 shrink-0">
+        <!-- Navigation Tabs (3 Tab Utama: AI, Kalkulator, Translate) -->
+        <nav class="grid grid-cols-3 bg-slate-950/60 border-b border-slate-800 p-1 gap-1 shrink-0">
           <button id="tab-btn-ai" onclick="switchTab('ai')"
             class="tab-btn active flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition bg-slate-800 text-white">
             <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
@@ -211,6 +246,11 @@
             class="tab-btn flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-slate-200">
             <i data-lucide="calculator" class="w-3.5 h-3.5 text-emerald-400"></i>
             Kalkulator
+          </button>
+          <button id="tab-btn-translate" onclick="switchTab('translate')"
+            class="tab-btn flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-slate-200">
+            <i data-lucide="languages" class="w-3.5 h-3.5 text-sky-400"></i>
+            Translate
           </button>
         </nav>
 
@@ -329,7 +369,85 @@
           </button>
         </section>
 
-        <!-- TAB 3: PENGATURAN API KEY (BYOK) -->
+        <!-- TAB 3: TRANSLATE (GOOGLE TRANSLATE + GEMINI TRANSLATOR) -->
+        <section id="panel-translate" class="hidden flex-1 flex flex-col p-3.5 overflow-y-auto space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xs font-bold text-white">Penerjemah Cepat</h2>
+              <p class="text-[10px] text-slate-400">Terjemahan akurat untuk soal & bacaan akademik</p>
+            </div>
+            <button onclick="bukaGoogleTranslateEksternal()"
+              class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-[11px] font-semibold transition shrink-0">
+              <i data-lucide="external-link" class="w-3 h-3"></i>
+              Google Translate
+            </button>
+          </div>
+
+          <!-- Pemilih Bahasa -->
+          <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+            <select id="tr-source-lang" class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none">
+              <option value="Deteksi Otomatis">Deteksi Otomatis</option>
+              <option value="Inggris">Inggris</option>
+              <option value="Indonesia">Indonesia</option>
+              <option value="Jepang">Jepang</option>
+              <option value="Arab">Arab</option>
+              <option value="Mandarin">Mandarin</option>
+              <option value="Jerman">Jerman</option>
+              <option value="Prancis">Prancis</option>
+            </select>
+
+            <button onclick="tukarBahasaTranslate()" title="Tukar Bahasa"
+              class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+              <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+            </button>
+
+            <select id="tr-target-lang" class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none">
+              <option value="Indonesia">Indonesia</option>
+              <option value="Inggris">Inggris</option>
+              <option value="Jepang">Jepang</option>
+              <option value="Arab">Arab</option>
+              <option value="Mandarin">Mandarin</option>
+              <option value="Jerman">Jerman</option>
+              <option value="Prancis">Prancis</option>
+            </select>
+          </div>
+
+          <!-- Input Teks Sumber -->
+          <div class="space-y-1.5">
+            <textarea id="tr-input-text" rows="4" placeholder="Tempel atau ketik teks yang ingin diterjemahkan..."
+              class="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded-xl p-2.5 text-xs text-slate-100 placeholder-slate-500 resize-none focus:outline-none leading-relaxed"></textarea>
+            <div class="flex gap-1.5">
+              <button id="btn-run-translate" onclick="jalankanTerjemahan()"
+                class="flex-1 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-xs font-semibold text-white transition">
+                Terjemahkan Sekarang
+              </button>
+              <button onclick="bersihkanTranslate()"
+                class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition">
+                Bersihkan
+              </button>
+            </div>
+          </div>
+
+          <!-- Hasil Terjemahan -->
+          <div class="flex-1 flex flex-col bg-slate-950 border border-slate-800 rounded-xl p-3 min-h-[120px]">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Hasil Terjemahan</span>
+              <div class="flex items-center gap-2">
+                <button onclick="salinHasilTranslate()" class="text-[11px] text-sky-400 hover:text-sky-300">
+                  Salin
+                </button>
+                <button onclick="kirimTerjemahanKeAI()" class="text-[11px] text-indigo-400 hover:text-indigo-300">
+                  Bahas di AI →
+                </button>
+              </div>
+            </div>
+            <div id="tr-output-text" class="text-xs text-slate-200 leading-relaxed whitespace-pre-wrap overflow-y-auto flex-1">
+              Hasil terjemahan akan muncul di sini...
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: PENGATURAN API KEY (BYOK) -->
         <section id="panel-settings" class="hidden flex-1 flex flex-col p-4 overflow-y-auto space-y-4">
           <div>
             <h2 class="text-sm font-bold text-white mb-1">Pengaturan Akun Gemini (BYOK)</h2>
@@ -341,7 +459,7 @@
           <div class="space-y-2">
             <label class="block text-xs font-medium text-slate-300">Gemini API Key</label>
             <div class="relative">
-              <input id="api-key-input" type="password" placeholder="AIzaSy..."
+              <input id="api-key-input" type="password" placeholder="Tempel API Key dari Google AI Studio..."
                 class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl px-3 py-2.5 text-xs text-white pr-16 focus:outline-none" />
               <button onclick="toggleShowApiKey()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 hover:text-white">
                 Lihat
@@ -350,9 +468,12 @@
           </div>
 
           <div class="space-y-2">
-            <label class="block text-xs font-medium text-slate-300">Pilih Model Gemini</label>
+            <label class="block text-xs font-medium text-slate-300">Pilih Model Gemini Terbaru</label>
             <select id="model-select" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none">
-              <option value="gemini-3.8-flash">gemini-3.8-flash (Cepat & Direkomendasikan)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (Terbaru & Direkomendasikan)</option>
+              <option value="gemini-3.6-flash">gemini-3.6-flash (Cepat & Seimbang)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Super Ringan & Hemat Kuota)</option>
+              <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Penalaran Kompleks)</option>
             </select>
           </div>
 
@@ -366,19 +487,11 @@
           </div>
 
           <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-            <p class="text-xs font-semibold text-slate-200">Cara menggunakan di Safari iPad:</p>
-            <ul class="list-disc list-inside text-[11px] text-slate-400 space-y-1">
-              <li>Klik tombol <strong>Web Soal</strong> di header untuk membuka halaman tugas berdampingan langsung di dalam aplikasi.</li>
-              <li>Atau ketuk ikon <strong>•••</strong> di bagian paling atas jendela Safari iPad, lalu pilih <strong>Split View</strong> atau <strong>Slide Over</strong> untuk menyandingkan Safari dengan tab soal lainnya.</li>
-            </ul>
-          </div>
-
-          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-            <p class="text-xs font-semibold text-slate-200">Cara dapat Gemini API Key gratis:</p>
+            <p class="text-xs font-semibold text-slate-200">Cara pakai Mode Pop-up Web Soal:</p>
             <ol class="list-decimal list-inside text-[11px] text-slate-400 space-y-1">
-              <li>Buka <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-indigo-400 underline">Google AI Studio</a> dan login dengan akun Google kamu.</li>
-              <li>Klik tombol <strong>Create API key</strong>.</li>
-              <li>Salin kodenya dan tempel pada kolom di atas.</li>
+              <li>Klik tombol <strong>Pop-up</strong> di header untuk membuka layar <strong>Web Soal</strong> secara penuh.</li>
+              <li>Masukkan link soal di bar atas lalu klik <strong>Buka Web</strong>.</li>
+              <li>Gunakan tombol melayang di <strong>pojok kanan atas</strong> untuk membuka <strong>AI</strong>, <strong>Kalkulator</strong>, atau <strong>Translate</strong>, serta tombol <strong>Minimize</strong> untuk mengecilkannya kembali.</li>
             </ol>
           </div>
         </section>
