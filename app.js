@@ -19,6 +19,7 @@ let pipWindow = null;
 let chatHistory = [];
 let isPopupWebModeActive = false;
 let isAssistantMinimized = false;
+let isFallbackWebFullscreen = false;
 
 // Inisialisasi saat halaman dimuat
 document.addEventListener('DOMContentLoaded', () => {
@@ -28,7 +29,9 @@ document.addEventListener('DOMContentLoaded', () => {
   muatPengaturan();
   muatRiwayatChat();
   setupPasteImageListener(document);
+  setupWebFullscreenListeners();
   sinkronTombolMinimizeDock();
+  sinkronTombolFullLayarWeb();
 });
 
 function getDoc() {
@@ -55,7 +58,7 @@ function migrasiModelLama() {
 }
 
 // ==========================================
-// 0. GERBANG PASSWORD (SESSION STORAGE)
+// 0. GERBANG PASSWORD & FULL LAYAR SELURUH WEB
 // ==========================================
 function cekStatusKunci() {
   const isUnlocked = sessionStorage.getItem(SESSION_AUTH_KEY) === 'true';
@@ -74,6 +77,8 @@ function cekStatusKunci() {
       appContainer.classList.remove('hidden');
       if (fsShell) fsShell.classList.add('hidden');
     }
+    sinkronTombolFullLayarWeb();
+    refreshIcons(document);
   } else {
     authGate.classList.remove('hidden');
     appContainer.classList.add('hidden');
@@ -107,6 +112,98 @@ function kunciAplikasi() {
   sessionStorage.removeItem(SESSION_AUTH_KEY);
   tutupModePopUpFull();
   cekStatusKunci();
+}
+
+function isWebSedangFullScreen() {
+  const nativeFs = document.fullscreenElement || document.webkitFullscreenElement;
+  return Boolean(nativeFs) || isFallbackWebFullscreen;
+}
+
+function terapkanLayoutFullLayar(active) {
+  const appContainer = document.getElementById('app-container');
+  if (!appContainer) return;
+
+  if (active) {
+    document.body.classList.remove('p-2', 'sm:p-4');
+    document.body.classList.add('p-0');
+    appContainer.classList.remove('max-w-6xl', 'rounded-2xl', 'h-[92vh]', 'sm:h-[88vh]', 'border');
+    appContainer.classList.add('w-screen', 'h-screen', 'max-w-none', 'rounded-none', 'border-0');
+  } else {
+    document.body.classList.add('p-2', 'sm:p-4');
+    document.body.classList.remove('p-0');
+    appContainer.classList.add('max-w-6xl', 'rounded-2xl', 'h-[92vh]', 'sm:h-[88vh]', 'border');
+    appContainer.classList.remove('w-screen', 'h-screen', 'max-w-none', 'rounded-none', 'border-0');
+  }
+}
+
+function sinkronTombolFullLayarWeb() {
+  const active = isWebSedangFullScreen();
+  terapkanLayoutFullLayar(active);
+
+  const pairs = [
+    { iconId: 'web-fullscreen-icon', labelId: 'web-fullscreen-label' },
+    { iconId: 'fs-shell-fullscreen-icon', labelId: 'fs-shell-fullscreen-label' }
+  ];
+
+  pairs.forEach(({ iconId, labelId }) => {
+    const iconEl = document.getElementById(iconId);
+    const labelEl = document.getElementById(labelId);
+    if (iconEl) {
+      iconEl.setAttribute('data-lucide', active ? 'minimize' : 'maximize');
+    }
+    if (labelEl) {
+      labelEl.textContent = active ? 'Keluar Full' : 'Full Layar';
+    }
+  });
+
+  refreshIcons(document);
+}
+
+async function toggleFullLayarWeb() {
+  const rootEl = document.documentElement;
+  const nativeFs = document.fullscreenElement || document.webkitFullscreenElement;
+
+  if (nativeFs || isFallbackWebFullscreen) {
+    try {
+      if (document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch (_) {
+      // Abaikan jika browser membatasi exitFullscreen
+    }
+    isFallbackWebFullscreen = false;
+    sinkronTombolFullLayarWeb();
+    return;
+  }
+
+  try {
+    if (rootEl.requestFullscreen) {
+      await rootEl.requestFullscreen();
+    } else if (rootEl.webkitRequestFullscreen) {
+      rootEl.webkitRequestFullscreen();
+    } else {
+      isFallbackWebFullscreen = true;
+    }
+  } catch (_) {
+    // Fallback ekspansi penuh 100vw x 100vh di Safari iPadOS
+    isFallbackWebFullscreen = true;
+  }
+
+  sinkronTombolFullLayarWeb();
+}
+
+function setupWebFullscreenListeners() {
+  const handler = () => {
+    const nativeFs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!nativeFs && isFallbackWebFullscreen) {
+      isFallbackWebFullscreen = false;
+    }
+    sinkronTombolFullLayarWeb();
+  };
+  document.addEventListener('fullscreenchange', handler);
+  document.addEventListener('webkitfullscreenchange', handler);
 }
 
 // ==========================================
@@ -331,7 +428,7 @@ function aktifkanModePopUpWebSoal() {
   }
 
   sinkronTombolMinimizeDock();
-  refreshIcons(document);
+  sinkronTombolFullLayarWeb();
 }
 
 async function bukaAsistenDariDock(targetTab = 'ai') {
@@ -465,7 +562,7 @@ function tutupModePopUpFull() {
     appContainer.classList.remove('hidden');
   }
   sinkronTombolMinimizeDock();
-  refreshIcons(document);
+  sinkronTombolFullLayarWeb();
 }
 
 // ==========================================
