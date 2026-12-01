@@ -1,25 +1,34 @@
 // ==========================================
-// KONFIGURASI KEAMANAN & STORAGE
+// KONFIGURASI KEAMANAN, API & STORAGE
 // ==========================================
 const APP_PASSWORD_HASH = "yangbuatbaikbener26";
 const SESSION_AUTH_KEY = "wgs_session_unlocked";
 const CHAT_HISTORY_KEY = "wgs_chat_history_v1";
+const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+const VALID_GEMINI_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-pro-preview"
+];
 
 // State Global
 let currentImageBase64 = null;
 let currentImageMimeType = null;
 let pipWindow = null;
 let chatHistory = [];
-let isPopupWebFullscreen = false;
+let isPopupWebModeActive = false;
+let isAssistantMinimized = false;
 
 // Inisialisasi saat halaman dimuat
 document.addEventListener('DOMContentLoaded', () => {
   lucide.createIcons();
+  migrasiModelLama();
   cekStatusKunci();
   muatPengaturan();
   muatRiwayatChat();
   setupPasteImageListener(document);
-  setupFullscreenListeners(document);
+  sinkronTombolMinimizeDock();
 });
 
 function getDoc() {
@@ -38,6 +47,13 @@ function refreshIcons(targetDoc = getDoc()) {
   }
 }
 
+function migrasiModelLama() {
+  const saved = localStorage.getItem('wgs_gemini_model');
+  if (saved && !VALID_GEMINI_MODELS.includes(saved)) {
+    localStorage.setItem('wgs_gemini_model', DEFAULT_GEMINI_MODEL);
+  }
+}
+
 // ==========================================
 // 0. GERBANG PASSWORD (SESSION STORAGE)
 // ==========================================
@@ -45,15 +61,23 @@ function cekStatusKunci() {
   const isUnlocked = sessionStorage.getItem(SESSION_AUTH_KEY) === 'true';
   const authGate = document.getElementById('auth-gate');
   const appContainer = document.getElementById('app-container');
+  const fsShell = document.getElementById('fullscreen-soal-shell');
 
   if (!authGate || !appContainer) return;
 
   if (isUnlocked) {
     authGate.classList.add('hidden');
-    appContainer.classList.remove('hidden');
+    if (isPopupWebModeActive && fsShell) {
+      fsShell.classList.remove('hidden');
+      appContainer.classList.add('hidden');
+    } else {
+      appContainer.classList.remove('hidden');
+      if (fsShell) fsShell.classList.add('hidden');
+    }
   } else {
     authGate.classList.remove('hidden');
     appContainer.classList.add('hidden');
+    if (fsShell) fsShell.classList.add('hidden');
     const pwInput = document.getElementById('gate-password-input');
     if (pwInput) pwInput.focus();
   }
@@ -81,7 +105,7 @@ function verifikasiPassword(event) {
 
 function kunciAplikasi() {
   sessionStorage.removeItem(SESSION_AUTH_KEY);
-  if (pipWindow) tutupModeMelayang();
+  tutupModePopUpFull();
   cekStatusKunci();
 }
 
@@ -90,7 +114,7 @@ function kunciAplikasi() {
 // ==========================================
 function switchTab(tabName) {
   const doc = getDoc();
-  const panels = ['ai', 'calc', 'settings'];
+  const panels = ['ai', 'calc', 'translate', 'settings'];
   panels.forEach(p => {
     const el = doc.getElementById(`panel-${p}`);
     if (el) el.classList.add('hidden');
@@ -99,7 +123,7 @@ function switchTab(tabName) {
   const activePanel = doc.getElementById(`panel-${tabName}`);
   if (activePanel) activePanel.classList.remove('hidden');
 
-  ['ai', 'calc'].forEach(btn => {
+  ['ai', 'calc', 'translate'].forEach(btn => {
     const b = doc.getElementById(`tab-btn-${btn}`);
     if (!b) return;
     if (btn === tabName) {
@@ -115,12 +139,12 @@ function switchTab(tabName) {
 function muatPengaturan() {
   const doc = getDoc();
   const savedKey = localStorage.getItem('wgs_gemini_api_key') || '';
-  const savedModel = localStorage.getItem('wgs_gemini_model') || 'gemini-3.8-flash';
+  const savedModel = localStorage.getItem('wgs_gemini_model') || DEFAULT_GEMINI_MODEL;
 
   const keyInput = doc.getElementById('api-key-input');
   const modelSelect = doc.getElementById('model-select');
   if (keyInput) keyInput.value = savedKey;
-  if (modelSelect) modelSelect.value = savedModel;
+  if (modelSelect) modelSelect.value = VALID_GEMINI_MODELS.includes(savedModel) ? savedModel : DEFAULT_GEMINI_MODEL;
 
   updateStatusBadge(Boolean(savedKey));
 }
@@ -132,7 +156,7 @@ function simpanPengaturan() {
   if (!keyInput || !modelSelect) return;
 
   const nilaiKey = keyInput.value.trim();
-  const nilaiModel = modelSelect.value;
+  const nilaiModel = modelSelect.value || DEFAULT_GEMINI_MODEL;
 
   if (!nilaiKey) {
     alert('Masukkan Gemini API Key terlebih dahulu.');
@@ -175,9 +199,18 @@ function updateStatusBadge(isReady) {
 }
 
 // ==========================================
-// 2. MODE SPLIT WEB SOAL, POP-UP MELAYANG &
-//    WEB BROWSER + FULL SCREEN DI MODE POP-UP
+// 2. MODE SPLIT WEB SOAL & MODE POP-UP FULL SCREEN
+//    + TOMBOL MELAYANG & MINIMIZE DI UJUNG KANAN ATAS
 // ==========================================
+function normalisasiUrl(rawUrl) {
+  let url = (rawUrl || '').trim();
+  if (!url) return '';
+  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    url = 'https://' + url;
+  }
+  return url;
+}
+
 function toggleSplitWebSoal() {
   const splitPanel = document.getElementById('split-web-panel');
   const assistantPanel = document.getElementById('assistant-main-panel');
@@ -194,15 +227,6 @@ function toggleSplitWebSoal() {
   }
 }
 
-function normalisasiUrl(rawUrl) {
-  let url = (rawUrl || '').trim();
-  if (!url) return '';
-  if (!url.startsWith('http://') && !url.startsWith('https://')) {
-    url = 'https://' + url;
-  }
-  return url;
-}
-
 function muatUrlSoal() {
   const input = document.getElementById('soal-url-input');
   const iframe = document.getElementById('soal-iframe');
@@ -215,30 +239,15 @@ function muatUrlSoal() {
   input.value = url;
   iframe.src = url;
   if (emptyState) emptyState.classList.add('hidden');
+
+  const fsInput = document.getElementById('fs-soal-url-input');
+  if (fsInput) fsInput.value = url;
 }
 
-function togglePopupWebDrawer(forceOpen = null) {
-  const doc = getDoc();
-  const drawer = doc.getElementById('popup-web-drawer');
-  if (!drawer) return;
-
-  const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : drawer.classList.contains('hidden');
-  if (shouldOpen) {
-    drawer.classList.remove('hidden');
-    const urlInput = doc.getElementById('popup-web-url');
-    if (urlInput) urlInput.focus();
-  } else {
-    keluarPopupWebFullscreen();
-    drawer.classList.add('hidden');
-  }
-  refreshIcons(doc);
-}
-
-function muatWebDiPopup() {
-  const doc = getDoc();
-  const input = doc.getElementById('popup-web-url');
-  const iframe = doc.getElementById('popup-web-iframe');
-  const emptyState = doc.getElementById('popup-web-empty');
+function muatUrlWebSoalFull() {
+  const input = document.getElementById('fs-soal-url-input');
+  const iframe = document.getElementById('fs-soal-iframe');
+  const emptyState = document.getElementById('fs-soal-empty');
   if (!input || !iframe) return;
 
   const url = normalisasiUrl(input.value);
@@ -249,226 +258,214 @@ function muatWebDiPopup() {
   if (emptyState) emptyState.classList.add('hidden');
 }
 
-function bukaWebDiTabBaruPopup() {
-  const doc = getDoc();
-  const input = doc.getElementById('popup-web-url');
-  const iframe = doc.getElementById('popup-web-iframe');
+function bukaWebSoalTabBaru() {
+  const input = document.getElementById('fs-soal-url-input');
+  const iframe = document.getElementById('fs-soal-iframe');
   const targetUrl = normalisasiUrl(input ? input.value : '') || (iframe && iframe.src !== 'about:blank' ? iframe.src : '');
   if (!targetUrl) {
-    alert('Masukkan URL web terlebih dahulu.');
+    alert('Masukkan URL web soal terlebih dahulu.');
     return;
   }
   window.open(targetUrl, '_blank', 'noopener,noreferrer');
 }
 
-function sinkronStatusTombolFullscreen() {
-  const doc = getDoc();
-  const stage = doc.getElementById('popup-web-stage');
-  const label = doc.getElementById('popup-fullscreen-label');
-  const icon = doc.getElementById('popup-fullscreen-icon');
-  const nativeFsEl = doc.fullscreenElement || doc.webkitFullscreenElement;
-  const active = Boolean(nativeFsEl) || isPopupWebFullscreen;
+function sinkronTombolMinimizeDock() {
+  const minBtn = document.getElementById('btn-dock-minimize');
+  const drawer = document.getElementById('safari-floating-drawer');
+  const hasOpenPanel = Boolean(pipWindow && !pipWindow.closed) || Boolean(drawer && !drawer.classList.contains('hidden'));
+  if (!minBtn) return;
 
-  if (stage) {
-    if (active) {
-      stage.classList.add('fixed', 'inset-0', 'z-50', 'w-screen', 'h-screen', 'rounded-none');
-    } else {
-      stage.classList.remove('fixed', 'inset-0', 'z-50', 'w-screen', 'h-screen', 'rounded-none');
-    }
-  }
-
-  if (label) {
-    label.textContent = active ? 'Keluar Full Screen' : 'Full Screen Web';
-  }
-  if (icon) {
-    icon.setAttribute('data-lucide', active ? 'minimize-2' : 'maximize-2');
-    refreshIcons(doc);
-  }
+  minBtn.classList.toggle('opacity-40', !hasOpenPanel && !isAssistantMinimized);
+  minBtn.title = isAssistantMinimized
+    ? 'Tampilkan Kembali Panel Asisten'
+    : 'Minimize Panel Asisten';
 }
 
-async function togglePopupWebFullscreen() {
-  const doc = getDoc();
-  const stage = doc.getElementById('popup-web-stage');
-  const drawer = doc.getElementById('popup-web-drawer');
-  if (!stage) return;
+function minimizeAsistenDock() {
+  const drawer = document.getElementById('safari-floating-drawer');
+  const isDrawerOpen = Boolean(drawer && !drawer.classList.contains('hidden'));
+  const isPipOpen = Boolean(pipWindow && !pipWindow.closed);
 
-  if (drawer && drawer.classList.contains('hidden')) {
-    drawer.classList.remove('hidden');
-  }
-
-  const nativeFsEl = doc.fullscreenElement || doc.webkitFullscreenElement;
-
-  if (nativeFsEl || isPopupWebFullscreen) {
-    try {
-      if (doc.exitFullscreen) {
-        await doc.exitFullscreen();
-      } else if (doc.webkitExitFullscreen) {
-        doc.webkitExitFullscreen();
-      }
-    } catch (_) {
-      // Abaikan jika tidak dalam native fullscreen
+  if (!isDrawerOpen && !isPipOpen) {
+    if (isAssistantMinimized) {
+      bukaAsistenDariDock('ai');
     }
-    isPopupWebFullscreen = false;
-    sinkronStatusTombolFullscreen();
     return;
   }
 
-  try {
-    if (stage.requestFullscreen) {
-      await stage.requestFullscreen();
-      isPopupWebFullscreen = true;
-    } else if (stage.webkitRequestFullscreen) {
-      stage.webkitRequestFullscreen();
-      isPopupWebFullscreen = true;
-    } else {
-      isPopupWebFullscreen = true;
-    }
-  } catch (_) {
-    // Fallback ekspansi penuh di dalam jendela pop-up jika browser membatasi Fullscreen API
-    isPopupWebFullscreen = true;
+  isAssistantMinimized = true;
+
+  if (isDrawerOpen && drawer) {
+    drawer.classList.add('hidden');
   }
 
-  sinkronStatusTombolFullscreen();
+  if (isPipOpen) {
+    try {
+      pipWindow.close();
+    } catch (_) {
+      // Abaikan
+    }
+    kembalikanPanelAsistenKeUtama();
+  }
+
+  sinkronTombolMinimizeDock();
 }
 
-function keluarPopupWebFullscreen() {
-  const doc = getDoc();
-  const nativeFsEl = doc.fullscreenElement || doc.webkitFullscreenElement;
-  if (nativeFsEl) {
+function aktifkanModePopUpWebSoal() {
+  const appContainer = document.getElementById('app-container');
+  const fsShell = document.getElementById('fullscreen-soal-shell');
+  if (!appContainer || !fsShell) return;
+
+  isPopupWebModeActive = true;
+  isAssistantMinimized = false;
+  appContainer.classList.add('hidden');
+  fsShell.classList.remove('hidden');
+
+  const splitInput = document.getElementById('soal-url-input');
+  const fsInput = document.getElementById('fs-soal-url-input');
+  if (splitInput && splitInput.value.trim() && fsInput && !fsInput.value.trim()) {
+    fsInput.value = splitInput.value.trim();
+    muatUrlWebSoalFull();
+  } else if (fsInput && !fsInput.value.trim()) {
+    fsInput.focus();
+  }
+
+  sinkronTombolMinimizeDock();
+  refreshIcons(document);
+}
+
+async function bukaAsistenDariDock(targetTab = 'ai') {
+  if (!isPopupWebModeActive) {
+    aktifkanModePopUpWebSoal();
+  }
+
+  isAssistantMinimized = false;
+
+  if (pipWindow && !pipWindow.closed) {
+    switchTab(targetTab);
+    pipWindow.focus();
+    sinkronTombolMinimizeDock();
+    return;
+  }
+
+  if ('documentPictureInPicture' in window) {
     try {
-      if (doc.exitFullscreen) doc.exitFullscreen();
-      else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+      pipWindow = await window.documentPictureInPicture.requestWindow({
+        width: 410,
+        height: 620,
+      });
+
+      salinStylesKePiP(pipWindow);
+      pipWindow.document.body.className = 'bg-slate-950 text-slate-100 m-0 p-0 overflow-hidden';
+
+      const assistantPanel = document.getElementById('assistant-main-panel');
+      if (assistantPanel) {
+        assistantPanel.classList.remove('md:max-w-md', 'mx-auto');
+        assistantPanel.classList.add('w-full', 'h-screen');
+        pipWindow.document.body.append(assistantPanel);
+      }
+
+      switchTab(targetTab);
+      setupPasteImageListener(pipWindow.document);
+      refreshIcons(pipWindow.document);
+      sinkronTombolMinimizeDock();
+
+      pipWindow.addEventListener('pagehide', () => {
+        kembalikanPanelAsistenKeUtama();
+        sinkronTombolMinimizeDock();
+      });
+      return;
+    } catch (err) {
+      console.warn('PiP tidak tersedia, beralih ke drawer kanan atas:', err);
+      pipWindow = null;
+    }
+  }
+
+  bukaSafariFloatingDrawer(targetTab);
+}
+
+function salinStylesKePiP(targetPip) {
+  [...document.styleSheets].forEach((styleSheet) => {
+    try {
+      const cssRules = [...styleSheet.cssRules].map((rule) => rule.cssText).join('');
+      const style = targetPip.document.createElement('style');
+      style.textContent = cssRules;
+      targetPip.document.head.appendChild(style);
+    } catch (e) {
+      if (styleSheet.href) {
+        const link = targetPip.document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = styleSheet.href;
+        targetPip.document.head.appendChild(link);
+      }
+    }
+  });
+
+  document.querySelectorAll('style').forEach(s => {
+    targetPip.document.head.appendChild(s.cloneNode(true));
+  });
+}
+
+function bukaSafariFloatingDrawer(targetTab = 'ai') {
+  const drawer = document.getElementById('safari-floating-drawer');
+  const slot = document.getElementById('safari-drawer-slot');
+  const assistantPanel = document.getElementById('assistant-main-panel');
+  if (!drawer || !slot || !assistantPanel) return;
+
+  isAssistantMinimized = false;
+  assistantPanel.classList.remove('md:max-w-md', 'mx-auto');
+  assistantPanel.classList.add('w-full', 'h-full');
+  slot.appendChild(assistantPanel);
+  drawer.classList.remove('hidden');
+
+  switchTab(targetTab);
+  sinkronTombolMinimizeDock();
+  refreshIcons(document);
+}
+
+function tutupSafariFloatingDrawer() {
+  const drawer = document.getElementById('safari-floating-drawer');
+  if (drawer) drawer.classList.add('hidden');
+  isAssistantMinimized = true;
+  sinkronTombolMinimizeDock();
+}
+
+function kembalikanPanelAsistenKeUtama() {
+  const assistantPanel = (pipWindow && !pipWindow.closed && pipWindow.document.getElementById('assistant-main-panel'))
+    || document.getElementById('assistant-main-panel');
+  const workspaceGrid = document.getElementById('workspace-grid');
+
+  if (assistantPanel && workspaceGrid) {
+    assistantPanel.classList.add('md:max-w-md', 'mx-auto');
+    assistantPanel.classList.remove('w-full', 'h-screen', 'h-full');
+    workspaceGrid.appendChild(assistantPanel);
+  }
+  pipWindow = null;
+}
+
+function tutupModePopUpFull() {
+  const drawer = document.getElementById('safari-floating-drawer');
+  if (drawer) drawer.classList.add('hidden');
+
+  if (pipWindow && !pipWindow.closed) {
+    try {
+      pipWindow.close();
     } catch (_) {
       // Abaikan
     }
   }
-  isPopupWebFullscreen = false;
-  sinkronStatusTombolFullscreen();
-}
+  kembalikanPanelAsistenKeUtama();
 
-function setupFullscreenListeners(targetDoc) {
-  if (!targetDoc) return;
-  const handler = () => {
-    const activeFs = targetDoc.fullscreenElement || targetDoc.webkitFullscreenElement;
-    if (!activeFs && isPopupWebFullscreen) {
-      isPopupWebFullscreen = false;
-    }
-    sinkronStatusTombolFullscreen();
-  };
-  targetDoc.addEventListener('fullscreenchange', handler);
-  targetDoc.addEventListener('webkitfullscreenchange', handler);
-}
-
-function sinkronVisibilitasKontrolPopup() {
-  const doc = getDoc();
-  const isInPip = Boolean(pipWindow);
-  const drawer = doc.getElementById('popup-web-drawer');
-  const webBtn = doc.getElementById('btn-popup-web');
-
-  if (webBtn) {
-    webBtn.classList.toggle('hidden', !isInPip);
-  }
-  if (!isInPip && drawer) {
-    keluarPopupWebFullscreen();
-    drawer.classList.add('hidden');
-  }
-  refreshIcons(doc);
-}
-
-async function toggleModeMelayang() {
-  if (pipWindow) {
-    tutupModeMelayang();
-    return;
-  }
-
-  if (!('documentPictureInPicture' in window)) {
-    const popupWin = window.open(
-      window.location.href,
-      'WoiGimanaSihPopUp',
-      'width=460,height=720,resizable=yes'
-    );
-    if (!popupWin) {
-      toggleSplitWebSoal();
-    }
-    return;
-  }
-
-  try {
-    pipWindow = await window.documentPictureInPicture.requestWindow({
-      width: 460,
-      height: 700,
-    });
-
-    [...document.styleSheets].forEach((styleSheet) => {
-      try {
-        const cssRules = [...styleSheet.cssRules].map((rule) => rule.cssText).join('');
-        const style = pipWindow.document.createElement('style');
-        style.textContent = cssRules;
-        pipWindow.document.head.appendChild(style);
-      } catch (e) {
-        if (styleSheet.href) {
-          const link = pipWindow.document.createElement('link');
-          link.rel = 'stylesheet';
-          link.href = styleSheet.href;
-          pipWindow.document.head.appendChild(link);
-        }
-      }
-    });
-
-    document.querySelectorAll('style').forEach(s => {
-      pipWindow.document.head.appendChild(s.cloneNode(true));
-    });
-
-    pipWindow.document.body.className = 'bg-slate-950 text-slate-100 m-0 p-0 overflow-hidden';
-
-    const assistantPanel = document.getElementById('assistant-main-panel');
-    assistantPanel.classList.remove('md:max-w-md', 'mx-auto');
-    assistantPanel.classList.add('w-full', 'h-screen');
-    pipWindow.document.body.append(assistantPanel);
-
-    document.getElementById('app-container').classList.add('hidden');
-    document.getElementById('pip-placeholder').classList.remove('hidden');
-
-    sinkronVisibilitasKontrolPopup();
-    togglePopupWebDrawer(true);
-
-    pipWindow.addEventListener('pagehide', () => {
-      kembalikanKeTabUtama();
-    });
-
-    setupPasteImageListener(pipWindow.document);
-    setupFullscreenListeners(pipWindow.document);
-
-  } catch (err) {
-    console.error('Gagal membuka PiP:', err);
-    toggleSplitWebSoal();
-  }
-}
-
-function tutupModeMelayang() {
-  if (pipWindow) {
-    keluarPopupWebFullscreen();
-    pipWindow.close();
-    kembalikanKeTabUtama();
-  }
-}
-
-function kembalikanKeTabUtama() {
-  if (!pipWindow) return;
-  keluarPopupWebFullscreen();
-  const assistantPanel = pipWindow.document.getElementById('assistant-main-panel') || document.getElementById('assistant-main-panel');
-  const workspaceGrid = document.getElementById('workspace-grid');
-  if (assistantPanel && workspaceGrid) {
-    assistantPanel.classList.add('md:max-w-md', 'mx-auto');
-    assistantPanel.classList.remove('w-full', 'h-screen');
-    workspaceGrid.append(assistantPanel);
-  }
-  const placeholder = document.getElementById('pip-placeholder');
+  isPopupWebModeActive = false;
+  isAssistantMinimized = false;
+  const fsShell = document.getElementById('fullscreen-soal-shell');
   const appContainer = document.getElementById('app-container');
-  if (placeholder) placeholder.classList.add('hidden');
-  if (appContainer) appContainer.classList.remove('hidden');
-  pipWindow = null;
-  sinkronVisibilitasKontrolPopup();
+  if (fsShell) fsShell.classList.add('hidden');
+  if (appContainer && sessionStorage.getItem(SESSION_AUTH_KEY) === 'true') {
+    appContainer.classList.remove('hidden');
+  }
+  sinkronTombolMinimizeDock();
+  refreshIcons(document);
 }
 
 // ==========================================
@@ -574,8 +571,39 @@ function tampilkanBannerSelamatDatang() {
 }
 
 // ==========================================
-// 5. KONEKSI KE GEMINI API (CLIENT-SIDE)
+// 5. KONEKSI KE GEMINI API TERBARU (CLIENT-SIDE)
 // ==========================================
+async function panggilGeminiAPI({ apiKey, model, systemInstruction, contents }) {
+  const selectedModel = VALID_GEMINI_MODELS.includes(model) ? model : DEFAULT_GEMINI_MODEL;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent`;
+
+  const payload = { contents };
+  if (systemInstruction) {
+    payload.systemInstruction = {
+      parts: [{ text: systemInstruction }]
+    };
+  }
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const errMsg = data.error?.message || `HTTP ${response.status}: Terjadi kesalahan saat menghubungi Gemini API.`;
+    throw new Error(errMsg);
+  }
+
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  const replyText = parts.map(p => p.text || '').join('').trim();
+  return replyText || 'Tidak ada jawaban dari AI.';
+}
+
 function handlePromptKeydown(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
@@ -635,8 +663,8 @@ async function kirimPertanyaan() {
 
   if (currentImageBase64) {
     currentParts.push({
-      inline_data: {
-        mime_type: currentImageMimeType,
+      inlineData: {
+        mimeType: currentImageMimeType,
         data: currentImageBase64
       }
     });
@@ -656,31 +684,18 @@ async function kirimPertanyaan() {
   if (btnSend) btnSend.disabled = true;
 
   try {
-    const model = localStorage.getItem('wgs_gemini_model') || 'gemini-3.8-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemInstruction }] },
-        contents: contentsPayload
-      })
+    const model = localStorage.getItem('wgs_gemini_model') || DEFAULT_GEMINI_MODEL;
+    const replyText = await panggilGeminiAPI({
+      apiKey,
+      model,
+      systemInstruction,
+      contents: contentsPayload
     });
-
-    const data = await response.json().catch(() => ({}));
     hapusBubbleLoading(loadingId);
-
-    if (!response.ok) {
-      const errMsg = data.error?.message || `HTTP ${response.status}: Terjadi kesalahan saat menghubungi Gemini API.`;
-      tambahBubbleChat('ai', `⚠️ **Error:** ${errMsg}`);
-    } else {
-      const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Tidak ada jawaban dari AI.';
-      tambahBubbleChat('ai', replyText);
-    }
+    tambahBubbleChat('ai', replyText);
   } catch (error) {
     hapusBubbleLoading(loadingId);
-    tambahBubbleChat('ai', `⚠️ **Koneksi Gagal:** ${error.message}`);
+    tambahBubbleChat('ai', `⚠️ **Error:** ${error.message}`);
   } finally {
     if (btnSend) btnSend.disabled = false;
   }
@@ -833,4 +848,116 @@ function kirimHitunganKeAI() {
     autoResizeTextarea(promptInput);
   }
   kirimPertanyaan();
+}
+
+// ==========================================
+// 7. TRANSLATE (GOOGLE TRANSLATE & GEMINI)
+// ==========================================
+function tukarBahasaTranslate() {
+  const doc = getDoc();
+  const src = doc.getElementById('tr-source-lang');
+  const tgt = doc.getElementById('tr-target-lang');
+  if (!src || !tgt) return;
+
+  if (src.value === 'Deteksi Otomatis') {
+    src.value = tgt.value;
+    tgt.value = tgt.value === 'Indonesia' ? 'Inggris' : 'Indonesia';
+    return;
+  }
+
+  const temp = src.value;
+  src.value = tgt.value;
+  tgt.value = temp;
+}
+
+async function jalankanTerjemahan() {
+  const doc = getDoc();
+  const inputEl = doc.getElementById('tr-input-text');
+  const outputEl = doc.getElementById('tr-output-text');
+  const srcEl = doc.getElementById('tr-source-lang');
+  const tgtEl = doc.getElementById('tr-target-lang');
+  const btn = doc.getElementById('btn-run-translate');
+
+  if (!inputEl || !outputEl) return;
+  const teks = inputEl.value.trim();
+  if (!teks) {
+    alert('Masukkan teks yang ingin diterjemahkan.');
+    return;
+  }
+
+  const apiKey = localStorage.getItem('wgs_gemini_api_key');
+  if (!apiKey) {
+    alert('Atur Gemini API Key kamu terlebih dahulu di Pengaturan, atau klik tombol Google Translate di kanan atas.');
+    switchTab('settings');
+    return;
+  }
+
+  const sumber = srcEl ? srcEl.value : 'Deteksi Otomatis';
+  const target = tgtEl ? tgtEl.value : 'Indonesia';
+
+  if (btn) btn.disabled = true;
+  outputEl.textContent = 'Menerjemahkan...';
+
+  try {
+    const model = localStorage.getItem('wgs_gemini_model') || DEFAULT_GEMINI_MODEL;
+    const systemInstruction = `Kamu adalah penerjemah profesional. Terjemahkan teks dari bahasa "${sumber}" ke bahasa "${target}" secara natural, akurat, dan pertahankan istilah akademik/teknis dengan tepat. Berikan HANYA hasil terjemahannya tanpa penjelasan pembuka atau penutup.`;
+
+    const hasil = await panggilGeminiAPI({
+      apiKey,
+      model,
+      systemInstruction,
+      contents: [{ role: 'user', parts: [{ text: teks }] }]
+    });
+
+    outputEl.textContent = hasil;
+  } catch (err) {
+    outputEl.textContent = `Gagal menerjemahkan: ${err.message}`;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function bersihkanTranslate() {
+  const doc = getDoc();
+  const inputEl = doc.getElementById('tr-input-text');
+  const outputEl = doc.getElementById('tr-output-text');
+  if (inputEl) inputEl.value = '';
+  if (outputEl) outputEl.textContent = 'Hasil terjemahan akan muncul di sini...';
+}
+
+function salinHasilTranslate() {
+  const doc = getDoc();
+  const outputEl = doc.getElementById('tr-output-text');
+  if (!outputEl) return;
+  const text = outputEl.textContent.trim();
+  if (!text || text === 'Hasil terjemahan akan muncul di sini...') return;
+
+  navigator.clipboard?.writeText(text);
+  alert('Hasil terjemahan disalin.');
+}
+
+function kirimTerjemahanKeAI() {
+  const doc = getDoc();
+  const inputEl = doc.getElementById('tr-input-text');
+  const outputEl = doc.getElementById('tr-output-text');
+  const asal = inputEl ? inputEl.value.trim() : '';
+  const hasil = outputEl ? outputEl.textContent.trim() : '';
+
+  if (!asal) return;
+  switchTab('ai');
+  const promptInput = doc.getElementById('prompt-input');
+  if (promptInput) {
+    promptInput.value = `Tolong jelaskan maksud atau jawab soal berikut:\n"${asal}"${hasil && hasil !== 'Hasil terjemahan akan muncul di sini...' ? `\n\n(Terjemahan: "${hasil}")` : ''}`;
+    autoResizeTextarea(promptInput);
+  }
+}
+
+function bukaGoogleTranslateEksternal() {
+  const doc = getDoc();
+  const inputEl = doc.getElementById('tr-input-text');
+  const teks = inputEl ? inputEl.value.trim() : '';
+  const url = teks
+    ? `https://translate.google.com/?sl=auto&tl=id&text=${encodeURIComponent(teks)}&op=translate`
+    : 'https://translate.google.com/';
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
